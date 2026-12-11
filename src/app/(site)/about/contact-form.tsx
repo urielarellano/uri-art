@@ -1,0 +1,43 @@
+"use client";
+
+import { useActionState, useEffect, useRef } from "react";
+import { sendMessage, type ContactState } from "./actions";
+
+export function ContactForm() {
+  const [state, action, pending] = useActionState<ContactState, FormData>(sendMessage, {});
+  const startedRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (startedRef.current) startedRef.current.value = String(Date.now());
+  }, []);
+
+  if (state.ok) return <p className="text-neutral-700">Thanks! Your message was sent.</p>;
+
+  return (
+    <form action={action} className="flex flex-col gap-4">
+      <input ref={startedRef} type="hidden" name="started_at" defaultValue="" />
+      {/* Hidden from people; bots that fill every field get filtered out. */}
+      <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
+        <label>
+          Website
+          <input name="website" tabIndex={-1} autoComplete="off" />
+        </label>
+      </div>
+      <label className="flex flex-col gap-1 text-sm">
+        Your name (optional)
+        <input name="name" autoComplete="name" maxLength={200} className="field" />
+      </label>
+      <label className="flex flex-col gap-1 text-sm">
+        Your email
+        <input name="email" type="email" required autoComplete="email" maxLength={320} className="field" />
+      </label>
+      <label className="flex flex-col gap-1 text-sm">
+        Message
+        <textarea name="message" required rows={6} maxLength={5000} className="field" />
+      </label>
+      {state.error && <p className="text-sm text-red-700">{state.error}</p>}
+      <button type="submit" disabled={pending} className="btn self-start">
+        {pending ? "Sending…" : "Send"}
+      </button>
+    </form>
+  );
+}

@@ -1,0 +1,72 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, permanentRedirect } from "next/navigation";
+import { CATEGORY_LABEL, CATEGORY_PATH } from "@/components/art/category-page";
+import { BackToSection } from "@/components/art/section-memory";
+import { LightboxImage } from "@/components/art/lightbox-image";
+import { formatArtDate, getArtSlugs, getArtworkBySlug, getNeighbors } from "@/lib/art";
+import { mediaUrl } from "@/lib/supabase/env";
+
+export async function generateStaticParams() {
+  const { art } = await getArtSlugs();
+  // Always return at least one sample so the build can check this route.
+  return (art.length ? art : ["no-art-yet"]).map((slug) => ({ slug }));
+}
+
+export async function generateMetadata({ params }: PageProps<"/art/[slug]">): Promise<Metadata> {
+  const { slug } = await params;
+  const art = await getArtworkBySlug(slug);
+  if (!art) return {};
+  return {
+    title: art.title || "Untitled",
+    description: art.description ?? undefined,
+    openGraph: { images: [mediaUrl(art.image_path)] },
+  };
+}
+
+export default async function ArtworkPage({ params }: PageProps<"/art/[slug]">) {
+  const { slug } = await params;
+  // URL names are lowercase; /art/embodimentINSPIRATION still finds the piece.
+  if (slug !== slug.toLowerCase()) permanentRedirect(`/art/${slug.toLowerCase()}`);
+  const art = await getArtworkBySlug(slug);
+  if (!art) notFound();
+  const { newer, older } = await getNeighbors(art);
+
+  return (
+    <main className="mx-auto w-full max-w-6xl px-6 py-8">
+      <div className="mb-4">
+        <BackToSection fallback={{ path: CATEGORY_PATH[art.category], label: CATEGORY_LABEL[art.category] }} />
+      </div>
+      <figure>
+        <LightboxImage
+          src={mediaUrl(art.image_path)}
+          alt={art.title || "Untitled"}
+          width={art.image_width ?? undefined}
+          height={art.image_height ?? undefined}
+          downloadName={`${art.slug}.${art.image_path.split(".").pop()}`}
+        />
+        <figcaption className="mx-auto mt-8 max-w-2xl">
+          {art.title && <h1 className="text-2xl">{art.title}</h1>}
+          <p className="mt-1 text-sm text-neutral-500">
+            {[formatArtDate(art.made_on), art.category === "sketch" ? "Sketch" : null].filter(Boolean).join(" · ")}
+            {art.series && (
+              <>
+                {art.made_on || art.category === "sketch" ? " · " : ""}
+                Part of <Link href={`/art/series/${art.series.slug}`} className="underline underline-offset-2">{art.series.title}</Link>
+              </>
+            )}
+          </p>
+          {art.description && <p className="mt-6 whitespace-pre-line leading-relaxed text-neutral-800">{art.description}</p>}
+        </figcaption>
+      </figure>
+
+      <nav className="mx-auto mt-16 flex max-w-2xl items-center justify-between gap-4 border-t border-neutral-200 pt-6 text-sm">
+        {newer ? <Link href={`/art/${newer.slug}`} className="hover:underline">← Newer</Link> : <span />}
+        <Link href={CATEGORY_PATH[art.category]} className="text-neutral-500 hover:text-neutral-900">
+          All {CATEGORY_LABEL[art.category].toLowerCase()}
+        </Link>
+        {older ? <Link href={`/art/${older.slug}`} className="hover:underline">Older →</Link> : <span />}
+      </nav>
+    </main>
+  );
+}

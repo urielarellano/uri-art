@@ -1,0 +1,78 @@
+import Link from "next/link";
+import { ArtGrid } from "@/components/art/art-grid";
+import { getArtPage } from "@/lib/art";
+import { getCurrentNote, type CurrentNote } from "@/lib/home";
+import { formatPostDate, getPostPage } from "@/lib/posts";
+import { mediaUrl } from "@/lib/supabase/env";
+
+export default async function Home() {
+  const [note, art, writing] = await Promise.all([getCurrentNote(), getArtPage("finished", 1), getPostPage(1)]);
+  const hasNote = note && (note.title || note.body || note.image_path);
+
+  return (
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-20 px-6 py-12">
+      {hasNote && <Current note={note} />}
+
+      <section>
+        <SectionHeading title="Recent art" href="/art" />
+        <ArtGrid items={art.items.slice(0, 8)} />
+      </section>
+
+      <section className="max-w-2xl">
+        <SectionHeading title="Recent writing" href="/writing" />
+        {writing.posts.length ? (
+          <ul className="flex flex-col gap-5">
+            {writing.posts.slice(0, 3).map((post) => (
+              <li key={post.id}>
+                <Link href={`/writing/${post.slug}`} className="group block">
+                  <span className="group-hover:underline group-hover:underline-offset-4">{post.title}</span>
+                  {post.published_at && (
+                    <span className="ml-3 text-sm text-neutral-500">{formatPostDate(post.published_at)}</span>
+                  )}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-neutral-500">Nothing here yet.</p>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function Current({ note }: { note: CurrentNote }) {
+  return (
+    <section className="grid items-center gap-8 md:grid-cols-2 md:gap-12">
+      {note.image_path && (
+        <img
+          src={mediaUrl(note.image_path)}
+          alt=""
+          width={note.image_width ?? undefined}
+          height={note.image_height ?? undefined}
+          className="h-auto max-h-[70vh] w-full bg-neutral-100 object-contain"
+        />
+      )}
+      <div className={note.image_path ? "" : "md:col-span-2 max-w-2xl"}>
+        {note.title && <h1 className="text-sm uppercase tracking-widest text-neutral-500">{note.title}</h1>}
+        {note.body && <p className="mt-3 whitespace-pre-line text-xl leading-relaxed sm:text-2xl">{note.body}</p>}
+        {note.post && (
+          <Link href={`/writing/${note.post.slug}`} className="mt-6 inline-block text-sm underline underline-offset-4">
+            Read more →
+          </Link>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function SectionHeading({ title, href }: { title: string; href: string }) {
+  return (
+    <div className="mb-6 flex items-baseline justify-between gap-4">
+      <h2 className="text-xl">{title}</h2>
+      <Link href={href} className="text-sm text-neutral-500 hover:text-neutral-900">
+        See all →
+      </Link>
+    </div>
+  );
+}

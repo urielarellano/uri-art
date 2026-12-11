@@ -1,0 +1,227 @@
+"use server";
+
+import { updateTag } from "next/cache";
+import { redirect } from "next/navigation";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { requireAdmin } from "@/lib/auth";
+import { convertGoogleDocHtml, fillImagePlaceholders, type ExtractedImage } from "@/lib/gdoc/convert";
+import { extractDocId, fetchGoogleDocHtml } from "@/lib/gdoc/fetch";
+import { isUploadedImagePath } from "@/lib/images/paths";
+import type { UploadedImage } from "@/lib/images/upload";
+import { slugify } from "@/lib/slug";
+import { MEDIA_BUCKET, mediaUrl } from "@/lib/supabase/env";
+
+export type ActionState = { error?: string; message?: string };
+
+const IMAGE_TYPES: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/gif": "gif",
+  "image/webp": "webp",
+};
+const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+/** /writing/page/N is the post list, so no post may be called "page". */
+const RESERVED_SLUGS = new Set(["page"]);
+
+/** Import a Google Doc as a new draft post, or re-sync the post made from it. */
+export async function importGoogleDoc(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { supabase } = await requireAdmin();
+  const docId = extractDocId(String(formData.get("link") ?? ""));
+  if (!docId) return { error: "That doesn't look like a Google Docs link." };
+
+  let postId: string;
+  try {
+    postId = await syncFromDoc(supabase, docId);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Import failed." };
+  }
+  updateTag("posts");
+  redirect(`/admin/posts/${postId}`);
+}
+
+export async function resyncPost(formData: FormData): Promise<void> {
+  const { supabase } = await requireAdmin();
+  const { data: post } = await supabase
+    .from("posts")
+    .select("id, source_doc_id")
+    .eq("id", String(formData.get("id")))
+    .single();
+  if (!post?.source_doc_id) return;
+  await syncFromDoc(supabase, post.source_doc_id);
+  updateTag("posts");
+}
+
+export async function savePost(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { supabase } = await requireAdmin();
+  const id = String(formData.get("id"));
+  const title = String(formData.get("title") ?? "").trim();
+  const slug = slugify(String(formData.get("slug") ?? "") || title);
+  const excerpt = String(formData.get("excerpt") ?? "").trim() || null;
+  const published = formData.get("published") === "on";
+  const imagePosition = formData.get("image_position") === "below" ? "below" : "above";
+  if (!title) return { error: "Give the post a title." };
+  if (RESERVED_SLUGS.has(slug)) return { error: `"${slug}" is reserved. Pick another URL name.` };
+
+  const { data: existing } = await supabase.from("posts").select("published_at").eq("id", id).single();
+  const { error } = await supabase
+    .from("posts")
+    .update({
+      title,
+      slug,
+      excerpt,
+      published,
+      image_position: imagePosition,
+      published_at: published ? (existing?.published_at ?? new Date().toISOString()) : existing?.published_at,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", id);
+  if (error) {
+    return { error: error.code === "23505" ? "Another post already uses that URL name." : error.message };
+  }
+  updateTag("posts");
+  return { message: published ? "Saved and published." : "Saved as draft." };
+}
+
+/** Save a newly uploaded thumbnail for a post, replacing (and deleting) the old one. */
+export async function setPostImage(postId: string, image: UploadedImage): Promise<{ error?: string }> {
+  const { supabase } = await requireAdmin();
+  if (!isUploadedImagePath(image.imagePath, "post-thumbs") || !isUploadedImagePath(image.thumbPath, "post-thumbs")) {
+    return { error: "Bad image path." };
+  }
+  const { data: old } = await supabase.from("posts").select("image_path, thumb_path").eq("id", postId).single();
+  const { error } = await supabase
+    .from("posts")
+    .update({
+      image_path: image.imagePath,
+      thumb_path: image.thumbPath,
+      image_width: Math.round(image.width) || null,
+      image_height: Math.round(image.height) || null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", postId);
+  if (error) return { error: error.message };
+  await removeFiles(supabase, [old?.image_path, old?.thumb_path]);
+  updateTag("posts");
+  return {};
+}
+
+export async function removePostImage(id: string): Promise<void> {
+  const { supabase } = await requireAdmin();
+  const { data: old } = await supabase.from("posts").select("image_path, thumb_path").eq("id", id).single();
+  await supabase
+    .from("posts")
+    .update({ image_path: null, thumb_path: null, image_width: null, image_height: null })
+    .eq("id", id);
+  await removeFiles(supabase, [old?.image_path, old?.thumb_path]);
+  updateTag("posts");
+}
+
+/** Delete a post, its thumbnail and the images imported from its Google Doc. */
+export async function deletePost(id: string): Promise<void> {
+  const { supabase } = await requireAdmin();
+  const { data: post } = await supabase
+    .from("posts")
+    .select("source_doc_id, image_path, thumb_path")
+    .eq("id", id)
+    .single();
+  if (post) {
+    const { error } = await supabase.from("posts").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+    await removeFiles(supabase, [post.image_path, post.thumb_path]);
+    if (post.source_doc_id) await removeOldImages(supabase, `posts/${post.source_doc_id}`);
+  }
+  updateTag("posts");
+  redirect("/admin");
+}
+
+// ---------- internals ----------
+
+async function removeFiles(supabase: SupabaseClient, paths: (string | null | undefined)[]) {
+  const safe = paths.filter((p): p is string => isUploadedImagePath(p, "post-thumbs"));
+  if (safe.length) await supabase.storage.from(MEDIA_BUCKET).remove(safe);
+}
+
+async function syncFromDoc(supabase: SupabaseClient, docId: string): Promise<string> {
+  const source = await fetchGoogleDocHtml(docId);
+  const converted = convertGoogleDocHtml(source);
+
+  // Upload images into a fresh folder, then remove the previous sync's images.
+  const folder = `posts/${docId}`;
+  const stamp = Date.now().toString(36);
+  const urls = new Map<number, string>();
+  for (const image of converted.images) {
+    const { bytes, mime } = await imageBytes(image);
+    const ext = IMAGE_TYPES[mime];
+    if (!ext) continue; // unsupported type: leave it out
+    if (bytes.byteLength > MAX_IMAGE_BYTES) throw new Error(`Image ${image.index + 1} is larger than 20 MB.`);
+    const path = `${folder}/${stamp}-${image.index}.${ext}`;
+    const { error } = await supabase.storage
+      .from(MEDIA_BUCKET)
+      .upload(path, bytes, { contentType: mime, cacheControl: "31536000", upsert: true });
+    if (error) throw new Error(`Couldn't upload image ${image.index + 1}: ${error.message}`);
+    urls.set(image.index, mediaUrl(path));
+  }
+  // Images that failed to convert are removed rather than left as broken placeholders.
+  const contentHtml = fillImagePlaceholders(converted.html, urls).replace(/<img src="gdoc-image:\d+"[^>]*>/g, "");
+
+  const now = new Date().toISOString();
+  const { data: existing } = await supabase.from("posts").select("id").eq("source_doc_id", docId).maybeSingle();
+
+  let postId: string;
+  if (existing) {
+    const { error } = await supabase
+      .from("posts")
+      .update({ content_html: contentHtml, synced_at: now, updated_at: now })
+      .eq("id", existing.id);
+    if (error) throw new Error(error.message);
+    postId = existing.id;
+  } else {
+    const title = converted.firstLine || "Untitled";
+    const { data, error } = await supabase
+      .from("posts")
+      .insert({
+        title,
+        slug: await uniqueSlug(supabase, slugify(title)),
+        content_html: contentHtml,
+        source_doc_id: docId,
+        synced_at: now,
+      })
+      .select("id")
+      .single();
+    if (error) throw new Error(error.message);
+    postId = data.id;
+  }
+
+  await removeOldImages(supabase, folder, stamp);
+  return postId;
+}
+
+async function imageBytes(image: ExtractedImage): Promise<{ bytes: Uint8Array; mime: string }> {
+  if (image.kind === "data") {
+    return { bytes: Buffer.from(image.base64, "base64"), mime: image.mime.toLowerCase() };
+  }
+  const host = new URL(image.url).hostname;
+  if (!/(^|\.)(googleusercontent|google)\.com$/.test(host) || !image.url.startsWith("https://")) {
+    throw new Error(`Image ${image.index + 1} isn't hosted by Google, so it was skipped. Paste it into the doc directly.`);
+  }
+  const res = await fetch(image.url, { cache: "no-store", redirect: "error" });
+  if (!res.ok) throw new Error(`Couldn't download image ${image.index + 1} from Google.`);
+  const mime = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  return { bytes: new Uint8Array(await res.arrayBuffer()), mime };
+}
+
+/** Delete a doc's imported images, except those from the sync stamped `keepStamp` (if given). */
+async function removeOldImages(supabase: SupabaseClient, folder: string, keepStamp?: string) {
+  const { data: files } = await supabase.storage.from(MEDIA_BUCKET).list(folder, { limit: 1000 });
+  const old = (files ?? [])
+    .filter((f) => !keepStamp || !f.name.startsWith(`${keepStamp}-`))
+    .map((f) => `${folder}/${f.name}`);
+  if (old.length) await supabase.storage.from(MEDIA_BUCKET).remove(old);
+}
+
+async function uniqueSlug(supabase: SupabaseClient, base: string): Promise<string> {
+  const { data } = await supabase.from("posts").select("slug").like("slug", `${base}%`);
+  const taken = new Set([...(data ?? []).map((r) => r.slug), ...RESERVED_SLUGS]);
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
+}
