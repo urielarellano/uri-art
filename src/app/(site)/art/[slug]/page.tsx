@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -6,6 +7,7 @@ import { BackToSection } from "@/components/art/section-memory";
 import { LightboxImage } from "@/components/art/lightbox-image";
 import { formatArtDate, getArtSlugs, getArtworkBySlug, getNeighbors } from "@/lib/art";
 import { mediaUrl } from "@/lib/supabase/env";
+import { PieceSkeleton } from "@/components/skeletons";
 
 export async function generateStaticParams() {
   const { art } = await getArtSlugs();
@@ -24,7 +26,19 @@ export async function generateMetadata({ params }: PageProps<"/art/[slug]">): Pr
   };
 }
 
-export default async function ArtworkPage({ params }: PageProps<"/art/[slug]">) {
+/**
+ * The frame renders right away; the part that depends on the URL loads inside
+ * Suspense, so clicking between pages stays instant (Next.js "instant navigation").
+ */
+export default function ArtworkPage({ params }: PageProps<"/art/[slug]">) {
+  return (
+    <Suspense fallback={<PieceSkeleton />}>
+      <Content params={params} />
+    </Suspense>
+  );
+}
+
+async function Content({ params }: { params: PageProps<"/art/[slug]">["params"] }) {
   const { slug } = await params;
   // URL names are lowercase; /art/embodimentINSPIRATION still finds the piece.
   if (slug !== slug.toLowerCase()) permanentRedirect(`/art/${slug.toLowerCase()}`);

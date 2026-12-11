@@ -1,9 +1,11 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ArtGrid } from "@/components/art/art-grid";
 import { ArtNav } from "@/components/art/art-nav";
 import { RememberSection } from "@/components/art/section-memory";
 import { getArtSlugs, getSeriesBySlug } from "@/lib/art";
+import { GridSkeleton } from "@/components/skeletons";
 
 export async function generateStaticParams() {
   const { series } = await getArtSlugs();
@@ -17,7 +19,19 @@ export async function generateMetadata({ params }: PageProps<"/art/series/[slug]
   return series ? { title: series.title, description: series.description ?? undefined } : {};
 }
 
-export default async function SeriesPage({ params }: PageProps<"/art/series/[slug]">) {
+/**
+ * The frame renders right away; the part that depends on the URL loads inside
+ * Suspense, so clicking between pages stays instant (Next.js "instant navigation").
+ */
+export default function SeriesPage({ params }: PageProps<"/art/series/[slug]">) {
+  return (
+    <Suspense fallback={<GridSkeleton current="/art/series" />}>
+      <Content params={params} />
+    </Suspense>
+  );
+}
+
+async function Content({ params }: { params: PageProps<"/art/series/[slug]">["params"] }) {
   const { slug } = await params;
   const series = await getSeriesBySlug(slug);
   if (!series) notFound();
