@@ -28,6 +28,7 @@ export type ViewerItem = {
   descriptionCut: boolean;
   date: string;
   series: { title: string; slug: string } | null;
+  posts: { title: string; slug: string }[];
 };
 
 /** Opens the viewer at a piece. Returns false if the piece isn't in the list. */
@@ -141,7 +142,7 @@ function ViewerDialog({ items, start, onClose }: { items: ViewerItem[]; start: n
   const item = items[index];
   const href = `/art/${item.slug}`;
   const many = items.length > 1;
-  const hasDetails = Boolean(item.description || item.date || item.series);
+  const hasDetails = Boolean(item.description || item.date || item.series || item.posts.length);
   const detailsOpen = showDetails && showInfo && hasDetails;
   const closeDetails = () => {
     setShowDetails(false);
@@ -290,6 +291,19 @@ function Details({ item, onClose, onLeave }: { item: ViewerItem; onClose: () => 
           <Link href={`/art/series/${item.series.slug}`} onClick={onLeave} className="text-white underline underline-offset-4">
             {item.series.title}
           </Link>
+        </p>
+      )}
+      {item.posts.length > 0 && (
+        <p className="text-neutral-300">
+          In{" "}
+          {item.posts.map((post, i) => (
+            <span key={post.slug}>
+              {i > 0 && ", "}
+              <Link href={`/writing/${post.slug}`} onClick={onLeave} className="text-white underline underline-offset-4">
+                {post.title}
+              </Link>
+            </span>
+          ))}
         </p>
       )}
       {item.description && (

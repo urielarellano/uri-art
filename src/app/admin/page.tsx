@@ -9,7 +9,6 @@ export default function AdminHomePage() {
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-xl">Home page: current thing</h1>
-      <p className="text-sm text-neutral-500">The box at the top of the home page. Leave it empty to hide it.</p>
       <Suspense fallback={<p className="text-sm text-neutral-500">Loading…</p>}>
         <CurrentEditor />
       </Suspense>

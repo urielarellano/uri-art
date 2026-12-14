@@ -2,9 +2,12 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ConfirmDelete } from "@/components/admin/confirm-delete";
+import { ThumbnailField } from "@/components/admin/thumbnail-field";
 import { requireAdmin } from "@/lib/auth";
+import { toLibraryItem } from "@/lib/library";
 import { inSeriesOrder } from "@/lib/series";
 import { deleteSeries } from "../../art/actions";
+import { removeSeriesCover, setSeriesCoverFrom, uploadSeriesCover } from "../actions";
 import { AddToSeries } from "./add-to-series";
 import { SeriesForm } from "./series-form";
 import { SeriesItems } from "./series-items";
@@ -23,9 +26,9 @@ async function SeriesEditor({ params }: { params: Promise<{ id: string }> }) {
   // All art and posts: the ones in this series are listed, the rest can be added.
   const fields = "id, title, thumb_path, published, created_at, series_id, series_position, series_pinned, series(title)";
   const [{ data: series }, art, posts] = await Promise.all([
-    supabase.from("series").select("id, title, slug, description, published").eq("id", id).maybeSingle(),
-    supabase.from("artworks").select(fields).order("created_at", { ascending: false }),
-    supabase.from("posts").select(fields).order("created_at", { ascending: false }),
+    supabase.from("series").select("id, title, slug, description, published, cover_path").eq("id", id).maybeSingle(),
+    supabase.from("artworks").select(`${fields}, category, made_on`).order("created_at", { ascending: false }),
+    supabase.from("posts").select(`${fields}, published_at`).order("created_at", { ascending: false }),
   ]);
   if (!series) notFound();
   const loadError = art.error ?? posts.error;
@@ -36,21 +39,41 @@ async function SeriesEditor({ params }: { params: Promise<{ id: string }> }) {
     ...(posts.data ?? []).map((p) => ({ ...p, kind: "post" as const })),
   ];
   const items = inSeriesOrder(all.filter((i) => i.series_id === id));
-  const options = all
-    .filter((i) => i.series_id !== id)
-    .map(({ kind, id, title, thumb_path, published, series }) => {
-      const current = (Array.isArray(series) ? series[0] : series) as { title: string } | null | undefined;
-      return { kind, id, title, thumb_path, published, currentSeries: current?.title ?? null };
-    });
+  const options = all.filter((i) => i.series_id !== id).map((i) => toLibraryItem(i.kind, i));
+  // This series' own items first: the likeliest thumbnails.
+  const withPicture = [...items.map((i) => toLibraryItem(i.kind, i)), ...options].filter((i) => i.thumb_path);
 
   return (
     <div className="flex flex-col gap-10">
-      <div className="flex items-center justify-between text-sm">
+      <div className="flex items-center justify-between gap-4 text-sm">
         <Link href="/admin/series" className="text-neutral-500 hover:text-neutral-900">← All series</Link>
-        {series.published && (
-          <Link href={`/art/series/${series.slug}`} className="underline">View on site</Link>
-        )}
+        <div className="flex items-center gap-5">
+          {series.published ? (
+            <Link href={`/art/series/${series.slug}`} className="underline">View on site</Link>
+          ) : (
+            <span className="text-neutral-500">Hidden</span>
+          )}
+          <ConfirmDelete
+            action={deleteSeries.bind(null, series.id)}
+            label="Delete series"
+            confirmText="Are you sure you want to delete this series? The art and posts in it are kept; they just won't be in a series anymore."
+          />
+        </div>
       </div>
+
+      <ThumbnailField
+        help={
+          series.cover_path
+            ? "Remove it to go back to the first item's picture."
+            : "Right now the first item's picture is used."
+        }
+        currentPath={series.cover_path}
+        folder="series-covers"
+        options={withPicture}
+        upload={uploadSeriesCover.bind(null, series.id)}
+        pick={setSeriesCoverFrom.bind(null, series.id)}
+        remove={removeSeriesCover.bind(null, series.id)}
+      />
 
       <SeriesForm series={series} />
 
@@ -59,14 +82,6 @@ async function SeriesEditor({ params }: { params: Promise<{ id: string }> }) {
         <AddToSeries seriesId={series.id} options={options} />
         <SeriesItems seriesId={series.id} items={items} />
       </section>
-
-      <div className="border-t border-neutral-200 pt-6">
-        <ConfirmDelete
-          action={deleteSeries.bind(null, series.id)}
-          label="Delete this series"
-          confirmText="Delete this series? The art and posts in it are kept; they just won't be in a series anymore."
-        />
-      </div>
     </div>
   );
 }

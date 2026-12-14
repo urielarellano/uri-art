@@ -8,6 +8,7 @@ import { convertGoogleDocHtml, fillImagePlaceholders, type ExtractedImage } from
 import { extractDocId, fetchGoogleDocHtml } from "@/lib/gdoc/fetch";
 import { isUploadedImagePath } from "@/lib/images/paths";
 import type { UploadedImage } from "@/lib/images/upload";
+import { RESERVED_SLUGS, uniquePostSlug } from "@/lib/post-slug";
 import { slugify } from "@/lib/slug";
 import { MEDIA_BUCKET, mediaUrl } from "@/lib/supabase/env";
 
@@ -20,8 +21,6 @@ const IMAGE_TYPES: Record<string, string> = {
   "image/webp": "webp",
 };
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
-/** /writing/page/N is the post list, so no post may be called "page". */
-const RESERVED_SLUGS = new Set(["page"]);
 
 /** Import a Google Doc as a new draft post, or re-sync the post made from it. */
 export async function importGoogleDoc(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -100,7 +99,30 @@ export async function setPostImage(postId: string, image: UploadedImage): Promis
     })
     .eq("id", postId);
   if (error) return { error: error.message };
-  await removeFiles(supabase, [old?.image_path, old?.thumb_path]);
+  await removePostFiles(supabase, postId, [old?.image_path, old?.thumb_path]);
+  updateTag("posts");
+  return {};
+}
+
+/** Use the picture of an artwork or another post as the thumbnail. */
+export async function setPostImageFrom(
+  postId: string,
+  from: { kind: "art" | "post"; id: string },
+): Promise<{ error?: string }> {
+  const { supabase } = await requireAdmin();
+  const fields = "image_path, thumb_path, image_width, image_height";
+  const [{ data: picture }, { data: old }] = await Promise.all([
+    supabase.from(from.kind === "post" ? "posts" : "artworks").select(fields).eq("id", from.id).maybeSingle(),
+    supabase.from("posts").select("image_path, thumb_path").eq("id", postId).maybeSingle(),
+  ]);
+  if (!picture?.thumb_path) return { error: "That one has no picture." };
+  const { error } = await supabase
+    .from("posts")
+    .update({ ...picture, updated_at: new Date().toISOString() })
+    .eq("id", postId);
+  if (error) return { error: error.message };
+  // Only deletes pictures uploaded for a post, so artworks keep theirs.
+  if (old?.thumb_path !== picture.thumb_path) await removePostFiles(supabase, postId, [old?.image_path, old?.thumb_path]);
   updateTag("posts");
   return {};
 }
@@ -112,7 +134,7 @@ export async function removePostImage(id: string): Promise<void> {
     .from("posts")
     .update({ image_path: null, thumb_path: null, image_width: null, image_height: null })
     .eq("id", id);
-  await removeFiles(supabase, [old?.image_path, old?.thumb_path]);
+  await removePostFiles(supabase, id, [old?.image_path, old?.thumb_path]);
   updateTag("posts");
 }
 
@@ -127,18 +149,30 @@ export async function deletePost(id: string): Promise<void> {
   if (post) {
     const { error } = await supabase.from("posts").delete().eq("id", id);
     if (error) throw new Error(error.message);
-    await removeFiles(supabase, [post.image_path, post.thumb_path]);
+    await removePostFiles(supabase, id, [post.image_path, post.thumb_path]);
     if (post.source_doc_id) await removeOldImages(supabase, `posts/${post.source_doc_id}`);
   }
   updateTag("posts");
+  updateTag("art"); // Artworks list the posts they're in.
   redirect("/admin/writing");
 }
 
 // ---------- internals ----------
 
-async function removeFiles(supabase: SupabaseClient, paths: (string | null | undefined)[]) {
+/**
+ * Delete a post's old thumbnail files, unless they belong to an artwork or
+ * another post or series still uses them.
+ */
+async function removePostFiles(supabase: SupabaseClient, postId: string, paths: (string | null | undefined)[]) {
   const safe = paths.filter((p): p is string => isUploadedImagePath(p, "post-thumbs"));
-  if (safe.length) await supabase.storage.from(MEDIA_BUCKET).remove(safe);
+  if (!safe.length) return;
+  const [posts, series] = await Promise.all([
+    supabase.from("posts").select("id").in("thumb_path", safe).neq("id", postId).limit(1),
+    supabase.from("series").select("id").in("cover_path", safe).limit(1),
+  ]);
+  // If unsure, keep the files: an unused file is better than a broken picture.
+  if (posts.error || series.error || posts.data.length || series.data.length) return;
+  await supabase.storage.from(MEDIA_BUCKET).remove(safe);
 }
 
 async function syncFromDoc(supabase: SupabaseClient, docId: string): Promise<string> {
@@ -181,7 +215,7 @@ async function syncFromDoc(supabase: SupabaseClient, docId: string): Promise<str
       .from("posts")
       .insert({
         title,
-        slug: await uniqueSlug(supabase, slugify(title)),
+        slug: await uniquePostSlug(supabase, slugify(title)),
         content_html: contentHtml,
         source_doc_id: docId,
         synced_at: now,
@@ -217,11 +251,4 @@ async function removeOldImages(supabase: SupabaseClient, folder: string, keepSta
     .filter((f) => !keepStamp || !f.name.startsWith(`${keepStamp}-`))
     .map((f) => `${folder}/${f.name}`);
   if (old.length) await supabase.storage.from(MEDIA_BUCKET).remove(old);
-}
-
-async function uniqueSlug(supabase: SupabaseClient, base: string): Promise<string> {
-  const { data } = await supabase.from("posts").select("slug").like("slug", `${base}%`);
-  const taken = new Set([...(data ?? []).map((r) => r.slug), ...RESERVED_SLUGS]);
-  if (!taken.has(base)) return base;
-  for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
 }

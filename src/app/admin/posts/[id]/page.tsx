@@ -2,33 +2,43 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ConfirmDelete } from "@/components/admin/confirm-delete";
-import { ImageField } from "@/components/admin/image-field";
+import { ThumbnailField } from "@/components/admin/thumbnail-field";
 import { PostBody } from "@/components/post-body";
 import { PostImage } from "@/components/post-image";
 import { requireAdmin } from "@/lib/auth";
-import { mediaUrl } from "@/lib/supabase/env";
-import { deletePost, removePostImage, resyncPost, setPostImage } from "../actions";
+import { cleanContent, type PostContent } from "@/lib/post-doc";
+import { getThumbnailOptions } from "@/lib/thumbnails";
+import { deletePost, removePostImage, resyncPost, setPostImage, setPostImageFrom } from "../actions";
+import { getArtChoices, getVersion, listVersions, publishPost, saveDraft, unpublishPost } from "../editor-actions";
+import { PostEditor } from "./post-editor";
 import { PostSettingsForm } from "./post-settings-form";
 
 export default function EditPostPage({ params }: PageProps<"/admin/posts/[id]">) {
   return (
     <Suspense fallback={<p className="text-sm text-neutral-500">Loading…</p>}>
-      <PostEditor params={params} />
+      <EditPost params={params} />
     </Suspense>
   );
 }
 
-async function PostEditor({ params }: { params: Promise<{ id: string }> }) {
+async function EditPost({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { supabase } = await requireAdmin();
   const { data: post } = await supabase
     .from("posts")
     .select(
-      "id, title, slug, excerpt, published, content_html, source_doc_id, synced_at, image_path, thumb_path, image_width, image_height, image_position",
+      "id, title, slug, excerpt, published, content_html, source_doc_id, synced_at, image_path, thumb_path, image_width, image_height, image_position, body",
     )
     .eq("id", id)
     .maybeSingle();
   if (!post) notFound();
+  // Posts written in the admin have a working copy; Google Doc posts don't.
+  const { data: draft, error: draftError } = await supabase
+    .from("post_drafts")
+    .select("title, slug, excerpt, body, revision")
+    .eq("post_id", id)
+    .maybeSingle();
+  if (draftError) return <p className="text-sm text-red-700">Couldn&apos;t load this post: {draftError.message}</p>;
 
   return (
     <div className="flex flex-col gap-10">
@@ -43,50 +53,74 @@ async function PostEditor({ params }: { params: Promise<{ id: string }> }) {
           <ConfirmDelete
             action={deletePost.bind(null, post.id)}
             label="Delete post"
-            confirmText="Are you sure you want to delete this post? Its thumbnail and imported images are removed too. The Google Doc itself is not touched."
+            confirmText={
+              draft
+                ? "Are you sure you want to delete this post? Its text, history and thumbnail are removed. The artworks in it are kept."
+                : "Are you sure you want to delete this post? Its thumbnail and imported images are removed too. The Google Doc itself is not touched."
+            }
           />
         </div>
       </div>
 
-      <section className="flex flex-col gap-2">
-        <h2 className="text-sm">Thumbnail</h2>
-        <ImageField
-          folder="post-thumbs"
-          currentUrl={post.thumb_path ? mediaUrl(post.thumb_path) : null}
-          save={setPostImage.bind(null, post.id)}
-          remove={removePostImage.bind(null, post.id)}
+      <ThumbnailField
+        help={`Shown in the writing list${draft ? "" : " and on the post's page"}. Saves right away.`}
+        currentPath={post.thumb_path}
+        folder="post-thumbs"
+        options={await getThumbnailOptions(supabase, post.id)}
+        upload={setPostImage.bind(null, post.id)}
+        pick={setPostImageFrom.bind(null, post.id)}
+        remove={removePostImage.bind(null, post.id)}
+      />
+
+      {draft ? (
+        <PostEditor
+          postId={post.id}
+          draft={cleanContent(draft as unknown as PostContent)}
+          revision={draft.revision}
+          live={post.published ? cleanContent({ ...post, excerpt: post.excerpt ?? "" } as PostContent) : null}
+          art={await getArtChoices()}
+          actions={{
+            save: saveDraft,
+            publish: publishPost,
+            unpublish: unpublishPost,
+            listVersions,
+            getVersion,
+            getArt: getArtChoices,
+          }}
         />
-      </section>
+      ) : (
+        <>
+          <PostSettingsForm post={post} />
 
-      <PostSettingsForm post={post} />
+          {post.source_doc_id && (
+            <div className="flex flex-wrap items-center gap-3 text-sm text-neutral-600">
+              <form action={resyncPost}>
+                <input type="hidden" name="id" value={post.id} />
+                <button type="submit" className="btn-secondary">Re-sync from Google Doc</button>
+              </form>
+              <a
+                href={`https://docs.google.com/document/d/${post.source_doc_id}/edit`}
+                target="_blank"
+                rel="noopener"
+                className="underline"
+              >
+                Open the doc
+              </a>
+              {post.synced_at && <span>Last synced {new Date(post.synced_at).toLocaleString()}</span>}
+            </div>
+          )}
 
-      {post.source_doc_id && (
-        <div className="flex flex-wrap items-center gap-3 text-sm text-neutral-600">
-          <form action={resyncPost}>
-            <input type="hidden" name="id" value={post.id} />
-            <button type="submit" className="btn-secondary">Re-sync from Google Doc</button>
-          </form>
-          <a
-            href={`https://docs.google.com/document/d/${post.source_doc_id}/edit`}
-            target="_blank"
-            rel="noopener"
-            className="underline"
-          >
-            Open the doc
-          </a>
-          {post.synced_at && <span>Last synced {new Date(post.synced_at).toLocaleString()}</span>}
-        </div>
+          <section>
+            <h2 className="mb-4 text-xs uppercase tracking-widest text-neutral-500">Preview</h2>
+            <article className="rounded border border-neutral-200 px-5 py-8 sm:px-10">
+              {post.image_position !== "below" && <PostImage post={post} />}
+              <h1 className="post-title">{post.title}</h1>
+              {post.image_position === "below" && <PostImage post={post} />}
+              <PostBody html={post.content_html} />
+            </article>
+          </section>
+        </>
       )}
-
-      <section>
-        <h2 className="mb-4 text-xs uppercase tracking-widest text-neutral-500">Preview</h2>
-        <article className="rounded border border-neutral-200 px-5 py-8 sm:px-10">
-          {post.image_position !== "below" && <PostImage post={post} />}
-          <h1 className="post-title">{post.title}</h1>
-          {post.image_position === "below" && <PostImage post={post} />}
-          <PostBody html={post.content_html} />
-        </article>
-      </section>
     </div>
   );
 }

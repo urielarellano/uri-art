@@ -5,7 +5,7 @@ Personal website for my art: drawing/painting/digital art (CSP), writing, and ma
 Status: v1 features built. Site name: **Uri**.
 - Public: home (current thing + recent art + recent writing), `/art` (+ finished, sketches, series, piece pages; clicking art opens a full-screen viewer that browses the list it was opened from), `/writing` (+ post pages with thumbnails), `/about` (text + contact box), custom not-found page.
 - Admin (`/admin`, or the small dot in the header when logged in): writing (Google Doc import, edit, thumbnail, delete), art (upload, edit, delete), series (rename, description, publish, delete; holds art and posts, with pinning and reordering), home box, messages inbox.
-- Next: posts that mix several artworks with text (the viewer then browses just that post's art: wrap it in `<ArtViewer items={…}>`).
+- Posts written in the admin mix text (normal and bold) with artworks. They save by themselves to a private draft with a history; publishing copies the draft to the site and clears the history. The viewer goes through just that post's art. To allow more formatting: `post-editor.tsx`, `lib/post-doc.ts`, `components/art-post.tsx`.
 - Then: put it online (GitHub + Vercel), then the "Later" list.
 
 ## Writing: planned additions

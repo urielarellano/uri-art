@@ -21,6 +21,18 @@ body {
   font-family: var(--font-sans), system-ui, sans-serif;
 }
 
+/* The hand cursor on everything clickable (links have it already). */
+@layer base {
+  button:not(:disabled),
+  select:not(:disabled),
+  summary,
+  input:is([type="checkbox"], [type="radio"], [type="date"], [type="file"]):not(:disabled),
+  input[type="date"]::-webkit-calendar-picker-indicator,
+  label:has(input:is([type="checkbox"], [type="radio"]):not(:disabled)) {
+    cursor: pointer;
+  }
+}
+
 /* ---------- Small admin UI pieces ---------- */
 @layer components {
   .field {
@@ -28,6 +40,9 @@ body {
   }
   .btn {
     @apply rounded bg-neutral-900 px-4 py-2 text-sm text-white hover:bg-neutral-700 disabled:opacity-50;
+  }
+  .btn-save {
+    @apply rounded bg-green-700 px-4 py-2 text-sm text-white hover:bg-green-800 disabled:opacity-50;
   }
   .btn-secondary {
     @apply rounded border border-neutral-300 px-3 py-1.5 text-sm hover:border-neutral-900;
@@ -89,6 +104,29 @@ body {
 .post-body ul { list-style: disc; padding-left: 1.5em; }
 .post-body ol { list-style: decimal; padding-left: 1.5em; }
 .post-body hr { border-color: var(--line); margin: 1.5em 0; }
+
+/* ---------- Posts written in the admin ---------- */
+/* Used by both the editor and the public page, so they look alike. */
+.art-post {
+  font-size: 1.125rem;
+  line-height: 1.6;
+}
+.art-post p {
+  min-height: 1lh; /* an empty paragraph is a blank line */
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.art-post > * + * { margin-top: 1em; }
+.art-post > .art-block { margin-block: 2rem; }
+.art-post > :first-child { margin-top: 0; }
+/* The editor's hint while it's empty. */
+.art-post p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--muted);
+  pointer-events: none;
+}
 
 /* ---------- Artwork full-screen view ---------- */
 .lightbox::backdrop {

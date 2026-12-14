@@ -23,7 +23,7 @@ async function ArtEditor({ params }: { params: Promise<{ id: string }> }) {
   const [{ data: art }, { data: series }] = await Promise.all([
     supabase
       .from("artworks")
-      .select("id, title, slug, description, category, series_id, made_on, published, image_path, image_width, image_height, series(title, slug, published)")
+      .select("id, title, slug, description, category, series_id, made_on, published, image_path, image_width, image_height, series(title, slug, published), posts(title, slug, published)")
       .eq("id", id)
       .maybeSingle(),
     supabase.from("series").select("id, title").order("title"),

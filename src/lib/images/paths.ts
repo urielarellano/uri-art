@@ -1,5 +1,5 @@
 /** Top-level folders for images uploaded from the admin. */
-export type ImageFolder = "art" | "post-thumbs" | "home";
+export type ImageFolder = "art" | "post-thumbs" | "home" | "series-covers";
 
 /**
  * True if `path` looks exactly like what uploadImageSet() makes in `folder`,

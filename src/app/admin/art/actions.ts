@@ -7,6 +7,7 @@ import { requireAdmin } from "@/lib/auth";
 import { isUploadedImagePath } from "@/lib/images/paths";
 import { slugify } from "@/lib/slug";
 import { MEDIA_BUCKET } from "@/lib/supabase/env";
+import { clearThumbnailsUsing, deleteUploadedCover } from "@/lib/thumbnails";
 
 export type ActionState = { error?: string; message?: string };
 
@@ -102,8 +103,10 @@ export async function deleteArtwork(id: string): Promise<void> {
     const paths = [art.image_path, art.thumb_path].filter((p): p is string => Boolean(p));
     await supabase.storage.from(MEDIA_BUCKET).remove(paths);
     await supabase.from("artworks").delete().eq("id", id);
+    await clearThumbnailsUsing(supabase, paths);
   }
   updateTag("art");
+  updateTag("posts"); // Posts can include it, or use it as their thumbnail.
   redirect("/admin/art");
 }
 
@@ -145,8 +148,10 @@ export async function updateSeries(_prev: ActionState, formData: FormData): Prom
 /** Delete a series. Its pieces and posts stay; they just aren't in a series anymore. */
 export async function deleteSeries(id: string): Promise<void> {
   const { supabase } = await requireAdmin();
+  const { data: series } = await supabase.from("series").select("cover_path").eq("id", id).maybeSingle();
   const { error } = await supabase.from("series").delete().eq("id", id);
   if (error) throw new Error(error.message);
+  await deleteUploadedCover(supabase, series?.cover_path);
   updateTag("art");
   redirect("/admin/series");
 }

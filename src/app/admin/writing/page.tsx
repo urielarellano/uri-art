@@ -2,13 +2,20 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { mediaUrl } from "@/lib/supabase/env";
+import { createPost } from "../posts/editor-actions";
 import { ImportForm } from "./import-form";
 
 export default function AdminWritingPage() {
   return (
     <div className="flex flex-col gap-12">
       <section>
-        <h1 className="mb-4 text-xl">Import writing from Google Docs</h1>
+        <h1 className="mb-4 text-xl">New post</h1>
+        <form action={createPost}>
+          <button type="submit" className="btn">Start a post</button>
+        </form>
+      </section>
+      <section>
+        <h2 className="mb-4 text-xl">Import writing from Google Docs</h2>
         <ImportForm />
       </section>
       <section>
@@ -45,7 +52,7 @@ async function PostList() {
                 />
               )}
               <span className="min-w-0">
-                <span className="block break-words">{p.title}</span>
+                <span className="block break-words">{p.title || "Untitled"}</span>
                 {p.excerpt && <span className="block truncate text-sm text-neutral-500">{p.excerpt}</span>}
               </span>
             </span>

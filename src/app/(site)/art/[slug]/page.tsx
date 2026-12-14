@@ -77,6 +77,17 @@ async function Content({ params }: { params: PageProps<"/art/[slug]">["params"] 
               </>
             )}
           </p>
+          {art.posts.length > 0 && (
+            <p className="mt-1 text-sm text-neutral-500">
+              In{" "}
+              {art.posts.map((post, i) => (
+                <span key={post.slug}>
+                  {i > 0 && ", "}
+                  <Link href={`/writing/${post.slug}`} className="underline underline-offset-2">{post.title}</Link>
+                </span>
+              ))}
+            </p>
+          )}
           {art.description && <p className="mt-6 whitespace-pre-line leading-relaxed text-neutral-800">{art.description}</p>}
         </figcaption>
       </figure>

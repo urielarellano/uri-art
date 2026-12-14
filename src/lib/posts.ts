@@ -1,5 +1,6 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
+import { cleanDoc, type PostDoc } from "@/lib/post-doc";
 import { createPublicClient } from "@/lib/supabase/public";
 
 /**
@@ -19,6 +20,8 @@ export type PostSummary = {
 };
 
 export type Post = PostSummary & {
+  /** Set for posts written in the admin; null for Google Doc posts, which use content_html. */
+  body: PostDoc | null;
   content_html: string;
   image_path: string | null;
   image_width: number | null;
@@ -63,13 +66,13 @@ export async function getPostBySlug(slug: string): Promise<Post | null> {
   const { data, error } = await createPublicClient()
     .from("posts")
     .select(
-      "id, title, slug, excerpt, published_at, thumb_path, content_html, image_path, image_width, image_height, image_position",
+      "id, title, slug, excerpt, published_at, thumb_path, content_html, image_path, image_width, image_height, image_position, body",
     )
     .eq("published", true)
     .eq("slug", slug)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  return data;
+  return data && { ...data, body: data.body ? cleanDoc(data.body) : null };
 }
 
 export async function getPublishedSlugs(): Promise<string[]> {

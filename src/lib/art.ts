@@ -28,6 +28,8 @@ export type ArtItem = {
   description: string | null;
   made_on: string | null;
   series: { title: string; slug: string; published: boolean } | null;
+  /** Posts written in the admin that include it. */
+  posts: { title: string; slug: string; published: boolean }[];
 };
 
 /** `series` is null here if the series is hidden. */
@@ -38,7 +40,7 @@ export type SeriesSummary = {
   title: string;
   slug: string;
   description: string | null;
-  /** Thumbnail of the first item that has one. */
+  /** The chosen thumbnail, or that of the first item that has one. */
   coverPath: string | null;
   count: number;
 };
@@ -48,7 +50,7 @@ export type SeriesEntry =
   | (ArtItem & { kind: "art" })
   | { kind: "post"; id: string; title: string; slug: string; excerpt: string | null; thumb_path: string | null };
 
-const ITEM_FIELDS = "id, title, slug, category, image_path, thumb_path, image_width, image_height, description, made_on, series(title, slug, published)";
+const ITEM_FIELDS = "id, title, slug, category, image_path, thumb_path, image_width, image_height, description, made_on, series(title, slug, published), posts(title, slug, published)";
 
 const SERIES_ENTRIES = `artworks(${ITEM_FIELDS}, published, series_pinned, series_position, created_at), posts(id, title, slug, excerpt, thumb_path, published, series_pinned, series_position, created_at)`;
 
@@ -98,6 +100,23 @@ export async function getAllArt(category?: Category): Promise<ArtItem[]> {
   return (data ?? []) as unknown as ArtItem[];
 }
 
+/** These published pieces, in the order of `ids`. */
+export async function getArtByIds(ids: string[]): Promise<ArtItem[]> {
+  "use cache";
+  cacheTag("art");
+  cacheLife("days");
+
+  if (!ids.length) return [];
+  const { data, error } = await createPublicClient()
+    .from("artworks")
+    .select(ITEM_FIELDS)
+    .eq("published", true)
+    .in("id", ids);
+  if (error) throw new Error(error.message);
+  const byId = new Map((data as unknown as ArtItem[]).map((a) => [a.id, a]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
 /** What the full-screen viewer needs, in the order given. */
 export function toViewerItems(items: ViewerSource[]): ViewerItem[] {
   return items.map((a) => ({
@@ -111,6 +130,7 @@ export function toViewerItems(items: ViewerSource[]): ViewerItem[] {
     ...shorten(a.description),
     date: formatArtDate(a.made_on),
     series: a.series?.published ? { title: a.series.title, slug: a.series.slug } : null,
+    posts: a.posts.filter((p) => p.published).map(({ title, slug }) => ({ title, slug })),
   }));
 }
 
@@ -139,7 +159,11 @@ export async function getArtworkBySlug(slug: string): Promise<Artwork | null> {
   if (error) throw new Error(error.message);
   if (!data) return null;
   const art = data as unknown as Artwork;
-  return { ...art, series: art.series?.published ? art.series : null };
+  return {
+    ...art,
+    series: art.series?.published ? art.series : null,
+    posts: art.posts.filter((p) => p.published),
+  };
 }
 
 /** The pieces before (newer) and after (older) this one in the same category. */
@@ -167,7 +191,7 @@ export async function getSeriesList(): Promise<SeriesSummary[]> {
 
   const { data, error } = await createPublicClient()
     .from("series")
-    .select(`id, title, slug, description, sort_order, ${SERIES_ENTRIES}`)
+    .select(`id, title, slug, description, cover_path, sort_order, ${SERIES_ENTRIES}`)
     .eq("published", true)
     .order("sort_order")
     .order("title");
@@ -176,7 +200,7 @@ export async function getSeriesList(): Promise<SeriesSummary[]> {
   return (data ?? [])
     .map((s) => {
       const entries = seriesEntries(s as unknown as SeriesRows);
-      const coverPath = entries.find((e) => e.thumb_path)?.thumb_path ?? null;
+      const coverPath = s.cover_path ?? entries.find((e) => e.thumb_path)?.thumb_path ?? null;
       return { id: s.id, title: s.title, slug: s.slug, description: s.description, coverPath, count: entries.length };
     })
     .filter((s) => s.count > 0);
