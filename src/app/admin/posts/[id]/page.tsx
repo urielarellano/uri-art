@@ -32,13 +32,20 @@ async function PostEditor({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <div className="flex flex-col gap-10">
-      <div className="flex items-center justify-between text-sm">
-        <Link href="/admin" className="text-neutral-500 hover:text-neutral-900">← All posts</Link>
-        {post.published ? (
-          <Link href={`/writing/${post.slug}`} className="underline">View on site</Link>
-        ) : (
-          <span className="text-neutral-500">Draft: not visible on the site</span>
-        )}
+      <div className="flex items-center justify-between gap-4 text-sm">
+        <Link href="/admin/writing" className="text-neutral-500 hover:text-neutral-900">← All posts</Link>
+        <div className="flex items-center gap-5">
+          {post.published ? (
+            <Link href={`/writing/${post.slug}`} className="underline">View on site</Link>
+          ) : (
+            <span className="text-neutral-500">Draft</span>
+          )}
+          <ConfirmDelete
+            action={deletePost.bind(null, post.id)}
+            label="Delete post"
+            confirmText="Are you sure you want to delete this post? Its thumbnail and imported images are removed too. The Google Doc itself is not touched."
+          />
+        </div>
       </div>
 
       <section className="flex flex-col gap-2">
@@ -80,14 +87,6 @@ async function PostEditor({ params }: { params: Promise<{ id: string }> }) {
           <PostBody html={post.content_html} />
         </article>
       </section>
-
-      <div className="border-t border-neutral-200 pt-6">
-        <ConfirmDelete
-          action={deletePost.bind(null, post.id)}
-          label="Delete this post"
-          confirmText="Delete this post? Its thumbnail and imported images are removed too. The Google Doc itself is not touched."
-        />
-      </div>
     </div>
   );
 }

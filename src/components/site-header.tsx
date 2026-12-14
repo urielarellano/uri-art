@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AdminLink } from "./admin-link";
+import { NavLink } from "./nav-link";
 
 const NAV = [
   { href: "/art", label: "Art" },
@@ -15,9 +16,13 @@ export function SiteHeader() {
       </Link>
       <nav className="flex items-baseline gap-5 text-sm text-neutral-600 sm:gap-6">
         {NAV.map((item) => (
-          <Link key={item.href} href={item.href} className="hover:text-neutral-900">
+          <NavLink
+            key={item.href}
+            href={item.href}
+            className="underline-offset-4 hover:text-neutral-900 aria-[current]:text-neutral-900 aria-[current]:underline"
+          >
             {item.label}
-          </Link>
+          </NavLink>
         ))}
         <AdminLink />
       </nav>

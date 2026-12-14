@@ -71,13 +71,17 @@ export async function updateArtwork(_prev: ActionState, formData: FormData): Pro
 
   const slugInput = slugify(String(formData.get("slug") ?? "") || title || "untitled");
   if (RESERVED_SLUGS.has(slugInput)) return { error: `"${slugInput}" is reserved. Pick another URL name.` };
+  const seriesId = String(formData.get("series_id") ?? "") || null;
+  const { data: existing } = await supabase.from("artworks").select("series_id").eq("id", id).single();
   const { error } = await supabase
     .from("artworks")
     .update({
       title,
       slug: slugInput,
       category,
-      series_id: String(formData.get("series_id") ?? "") || null,
+      series_id: seriesId,
+      // Its place and pin belong to the old series.
+      ...(existing?.series_id !== seriesId && { series_position: null, series_pinned: false }),
       description: String(formData.get("description") ?? "").trim() || null,
       made_on: madeOn || null,
       published: formData.get("published") === "on",
@@ -138,7 +142,7 @@ export async function updateSeries(_prev: ActionState, formData: FormData): Prom
   return { message: "Saved." };
 }
 
-/** Delete a series. Its pieces stay; they just aren't in a series anymore. */
+/** Delete a series. Its pieces and posts stay; they just aren't in a series anymore. */
 export async function deleteSeries(id: string): Promise<void> {
   const { supabase } = await requireAdmin();
   const { error } = await supabase.from("series").delete().eq("id", id);

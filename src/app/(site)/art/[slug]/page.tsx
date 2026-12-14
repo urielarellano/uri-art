@@ -4,8 +4,9 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { CATEGORY_LABEL, CATEGORY_PATH } from "@/components/art/category-page";
 import { BackToSection } from "@/components/art/section-memory";
-import { LightboxImage } from "@/components/art/lightbox-image";
-import { formatArtDate, getArtSlugs, getArtworkBySlug, getNeighbors } from "@/lib/art";
+import { ArtViewer, ViewerLink } from "@/components/art/art-viewer";
+import { Chevron } from "@/components/chevron";
+import { formatArtDate, getAllArt, getArtSlugs, getArtworkBySlug, getNeighbors, toViewerItems } from "@/lib/art";
 import { mediaUrl } from "@/lib/supabase/env";
 import { PieceSkeleton } from "@/components/skeletons";
 
@@ -44,7 +45,7 @@ async function Content({ params }: { params: PageProps<"/art/[slug]">["params"] 
   if (slug !== slug.toLowerCase()) permanentRedirect(`/art/${slug.toLowerCase()}`);
   const art = await getArtworkBySlug(slug);
   if (!art) notFound();
-  const { newer, older } = await getNeighbors(art);
+  const [{ newer, older }, allArt] = await Promise.all([getNeighbors(art), getAllArt()]);
 
   return (
     <main className="mx-auto w-full max-w-6xl px-6 py-8">
@@ -52,13 +53,19 @@ async function Content({ params }: { params: PageProps<"/art/[slug]">["params"] 
         <BackToSection fallback={{ path: CATEGORY_PATH[art.category], label: CATEGORY_LABEL[art.category] }} />
       </div>
       <figure>
-        <LightboxImage
-          src={mediaUrl(art.image_path)}
-          alt={art.title || "Untitled"}
-          width={art.image_width ?? undefined}
-          height={art.image_height ?? undefined}
-          downloadName={`${art.slug}.${art.image_path.split(".").pop()}`}
-        />
+        <ArtViewer items={toViewerItems(allArt)}>
+          <ViewerLink artId={art.id} href={mediaUrl(art.image_path)} className="mx-auto block w-fit max-w-4xl cursor-zoom-in">
+            <img
+              src={mediaUrl(art.image_path)}
+              alt={art.title || "Untitled"}
+              width={art.image_width ?? undefined}
+              height={art.image_height ?? undefined}
+              // Leaves 17rem for the header above and the title below, so the title shows without scrolling.
+              className="h-auto max-h-[max(16rem,calc(100svh-17rem))] w-auto max-w-full bg-neutral-100"
+            />
+            <span className="mt-2 block text-center text-xs text-neutral-500">(click to enlarge)</span>
+          </ViewerLink>
+        </ArtViewer>
         <figcaption className="mx-auto mt-8 max-w-2xl">
           {art.title && <h1 className="text-2xl">{art.title}</h1>}
           <p className="mt-1 text-sm text-neutral-500">
@@ -75,11 +82,25 @@ async function Content({ params }: { params: PageProps<"/art/[slug]">["params"] 
       </figure>
 
       <nav className="mx-auto mt-16 flex max-w-2xl items-center justify-between gap-4 border-t border-neutral-200 pt-6 text-sm">
-        {newer ? <Link href={`/art/${newer.slug}`} className="hover:underline">← Newer</Link> : <span />}
-        <Link href={CATEGORY_PATH[art.category]} className="text-neutral-500 hover:text-neutral-900">
+        {newer ? (
+          <Link href={`/art/${newer.slug}`} className="group flex shrink-0 items-center gap-2">
+            <Chevron direction="left" />
+            <span className="leading-tight group-hover:underline">Newer <br />piece</span>
+          </Link>
+        ) : (
+          <span />
+        )}
+        <Link href={CATEGORY_PATH[art.category]} className="text-center text-neutral-500 hover:text-neutral-900">
           All {CATEGORY_LABEL[art.category].toLowerCase()}
         </Link>
-        {older ? <Link href={`/art/${older.slug}`} className="hover:underline">Older →</Link> : <span />}
+        {older ? (
+          <Link href={`/art/${older.slug}`} className="group flex shrink-0 items-center gap-2 text-right">
+            <span className="leading-tight group-hover:underline">Older <br />piece</span>
+            <Chevron direction="right" />
+          </Link>
+        ) : (
+          <span />
+        )}
       </nav>
     </main>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { importGoogleDoc, type ActionState } from "./posts/actions";
+import { importGoogleDoc, type ActionState } from "../posts/actions";
 
 export function ImportForm() {
   const [state, action, pending] = useActionState<ActionState, FormData>(importGoogleDoc, {});

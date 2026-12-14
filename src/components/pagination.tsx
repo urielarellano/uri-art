@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Chevron } from "./chevron";
 
 /** Page 1 lives at basePath, page N at basePath/page/N. */
 export function pageHref(basePath: string, page: number) {
@@ -12,12 +13,15 @@ type Props = {
   labels?: { prev: string; next: string };
 };
 
-export function Pagination({ page, totalPages, basePath, labels = { prev: "← Newer", next: "Older →" } }: Props) {
+export function Pagination({ page, totalPages, basePath, labels = { prev: "Newer", next: "Older" } }: Props) {
   if (totalPages <= 1) return null;
   return (
     <nav aria-label="Pages" className="mt-16 flex items-center justify-between text-sm">
       {page > 1 ? (
-        <Link href={pageHref(basePath, page - 1)} className="hover:underline">{labels.prev}</Link>
+        <Link href={pageHref(basePath, page - 1)} className="flex items-center gap-1 hover:underline">
+          <Chevron direction="left" />
+          {labels.prev}
+        </Link>
       ) : (
         <span />
       )}
@@ -25,7 +29,10 @@ export function Pagination({ page, totalPages, basePath, labels = { prev: "← N
         Page {page} of {totalPages}
       </span>
       {page < totalPages ? (
-        <Link href={pageHref(basePath, page + 1)} className="hover:underline">{labels.next}</Link>
+        <Link href={pageHref(basePath, page + 1)} className="flex items-center gap-1 hover:underline">
+          {labels.next}
+          <Chevron direction="right" />
+        </Link>
       ) : (
         <span />
       )}

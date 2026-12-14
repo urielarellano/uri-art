@@ -1,9 +1,9 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ArtGrid } from "@/components/art/art-grid";
 import { ArtNav } from "@/components/art/art-nav";
 import { RememberSection } from "@/components/art/section-memory";
+import { SeriesGrid } from "@/components/art/series-grid";
 import { getArtSlugs, getSeriesBySlug } from "@/lib/art";
 import { GridSkeleton } from "@/components/skeletons";
 
@@ -43,7 +43,7 @@ async function Content({ params }: { params: PageProps<"/art/series/[slug]">["pa
       <h2 className="text-2xl">{series.title}</h2>
       {series.description && <p className="mt-3 max-w-2xl whitespace-pre-line text-neutral-600">{series.description}</p>}
       <div className="mt-10">
-        <ArtGrid items={series.items} />
+        <SeriesGrid entries={series.entries} />
       </div>
     </main>
   );

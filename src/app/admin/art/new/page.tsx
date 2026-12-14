@@ -3,7 +3,8 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { UploadForm } from "./upload-form";
 
-export default function NewArtPage() {
+/** ?series=<id> preselects a series (used by "Upload new art" on a series page). */
+export default function NewArtPage({ searchParams }: PageProps<"/admin/art/new">) {
   return (
     <div className="flex flex-col gap-6">
       <Link href="/admin/art" className="text-sm text-neutral-500 hover:text-neutral-900">← All art</Link>
@@ -13,14 +14,16 @@ export default function NewArtPage() {
         your original files as your backup.
       </p>
       <Suspense fallback={<p className="text-sm text-neutral-500">Loading…</p>}>
-        <UploadFormWithSeries />
+        <UploadFormWithSeries searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function UploadFormWithSeries() {
+async function UploadFormWithSeries({ searchParams }: Pick<PageProps<"/admin/art/new">, "searchParams">) {
+  const { series: wanted } = await searchParams;
   const { supabase } = await requireAdmin();
   const { data: series } = await supabase.from("series").select("id, title").order("title");
-  return <UploadForm series={series ?? []} />;
+  const preset = series?.find((s) => s.id === wanted)?.id;
+  return <UploadForm key={preset} series={series ?? []} presetSeriesId={preset} />;
 }

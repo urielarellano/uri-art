@@ -1,13 +1,15 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
+import type { ViewerItem } from "@/components/art/art-viewer";
+import { inSeriesOrder, type SeriesOrderFields } from "@/lib/series";
 import { createPublicClient } from "@/lib/supabase/public";
 
 /**
  * Public reads of published art. Cached, and refreshed whenever art changes
  * in the admin (the admin actions call updateTag("art")).
  *
- * Order: newest upload first for now. Drag-to-reorder comes later
- * (artworks.sort_order is already in the schema).
+ * Order: newest upload first, except in a series, which has its own order
+ * (see lib/series.ts).
  */
 
 export const ART_PER_PAGE = 24;
@@ -19,29 +21,36 @@ export type ArtItem = {
   title: string;
   slug: string;
   category: Category;
+  image_path: string;
   thumb_path: string | null;
   image_width: number | null;
   image_height: number | null;
+  description: string | null;
+  made_on: string | null;
+  series: { title: string; slug: string; published: boolean } | null;
 };
 
-export type Artwork = ArtItem & {
-  description: string | null;
-  image_path: string;
-  made_on: string | null;
-  created_at: string;
-  series: { title: string; slug: string } | null;
-};
+/** `series` is null here if the series is hidden. */
+export type Artwork = ArtItem & { created_at: string };
 
 export type SeriesSummary = {
   id: string;
   title: string;
   slug: string;
   description: string | null;
-  cover: ArtItem | null;
+  /** Thumbnail of the first item that has one. */
+  coverPath: string | null;
   count: number;
 };
 
-const ITEM_FIELDS = "id, title, slug, category, thumb_path, image_width, image_height";
+/** Something in a series: an artwork or a post. */
+export type SeriesEntry =
+  | (ArtItem & { kind: "art" })
+  | { kind: "post"; id: string; title: string; slug: string; excerpt: string | null; thumb_path: string | null };
+
+const ITEM_FIELDS = "id, title, slug, category, image_path, thumb_path, image_width, image_height, description, made_on, series(title, slug, published)";
+
+const SERIES_ENTRIES = `artworks(${ITEM_FIELDS}, published, series_pinned, series_position, created_at), posts(id, title, slug, excerpt, thumb_path, published, series_pinned, series_position, created_at)`;
 
 export async function getArtPage(
   category: Category,
@@ -73,7 +82,47 @@ export async function getArtPage(
     return { items: [], totalPages: pagesFor(total), total: total ?? 0 };
   }
   if (error) throw new Error(error.message);
-  return { items: (data ?? []) as ArtItem[], totalPages: pagesFor(count), total: count ?? 0 };
+  return { items: (data ?? []) as unknown as ArtItem[], totalPages: pagesFor(count), total: count ?? 0 };
+}
+
+/** Every published piece (or every one in a category), newest first, for the full-screen viewer. */
+export async function getAllArt(category?: Category): Promise<ArtItem[]> {
+  "use cache";
+  cacheTag("art");
+  cacheLife("days");
+
+  let query = createPublicClient().from("artworks").select(ITEM_FIELDS).eq("published", true);
+  if (category) query = query.eq("category", category);
+  const { data, error } = await query.order("created_at", { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as unknown as ArtItem[];
+}
+
+/** What the full-screen viewer needs, in the order given. */
+export function toViewerItems(items: ViewerSource[]): ViewerItem[] {
+  return items.map((a) => ({
+    id: a.id,
+    title: a.title,
+    slug: a.slug,
+    image_path: a.image_path,
+    image_width: a.image_width,
+    image_height: a.image_height,
+    hasPage: true,
+    ...shorten(a.description),
+    date: formatArtDate(a.made_on),
+    series: a.series?.published ? { title: a.series.title, slug: a.series.slug } : null,
+  }));
+}
+
+type ViewerSource = Omit<ArtItem, "category" | "thumb_path">;
+
+/** The viewer shows about this much of a description, then "Read more". */
+const VIEWER_DESCRIPTION = 320;
+
+function shorten(text: string | null): Pick<ViewerItem, "description" | "descriptionCut"> {
+  if (!text || text.length <= VIEWER_DESCRIPTION) return { description: text, descriptionCut: false };
+  // Cut at the last space, so no word is split.
+  return { description: `${text.slice(0, VIEWER_DESCRIPTION).replace(/\s+\S*$/, "")}…`, descriptionCut: true };
 }
 
 export async function getArtworkBySlug(slug: string): Promise<Artwork | null> {
@@ -83,14 +132,14 @@ export async function getArtworkBySlug(slug: string): Promise<Artwork | null> {
 
   const { data, error } = await createPublicClient()
     .from("artworks")
-    .select(`${ITEM_FIELDS}, description, image_path, made_on, created_at, series(title, slug, published)`)
+    .select(`${ITEM_FIELDS}, created_at`)
     .eq("published", true)
     .eq("slug", slug)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) return null;
-  const series = one(data.series as SeriesRow | SeriesRow[] | null);
-  return { ...(data as unknown as Artwork), series: series?.published ? { title: series.title, slug: series.slug } : null };
+  const art = data as unknown as Artwork;
+  return { ...art, series: art.series?.published ? art.series : null };
 }
 
 /** The pieces before (newer) and after (older) this one in the same category. */
@@ -108,17 +157,17 @@ export async function getNeighbors(
     base().gt("created_at", art.created_at).order("created_at", { ascending: true }).maybeSingle(),
     base().lt("created_at", art.created_at).order("created_at", { ascending: false }).maybeSingle(),
   ]);
-  return { newer: (newer.data as ArtItem) ?? null, older: (older.data as ArtItem) ?? null };
+  return { newer: (newer.data as unknown as ArtItem) ?? null, older: (older.data as unknown as ArtItem) ?? null };
 }
 
 export async function getSeriesList(): Promise<SeriesSummary[]> {
   "use cache";
-  cacheTag("art");
+  cacheTag("art", "posts");
   cacheLife("days");
 
   const { data, error } = await createPublicClient()
     .from("series")
-    .select(`id, title, slug, description, sort_order, artworks(${ITEM_FIELDS}, published, created_at)`)
+    .select(`id, title, slug, description, sort_order, ${SERIES_ENTRIES}`)
     .eq("published", true)
     .order("sort_order")
     .order("title");
@@ -126,28 +175,34 @@ export async function getSeriesList(): Promise<SeriesSummary[]> {
 
   return (data ?? [])
     .map((s) => {
-      const items = publishedNewestFirst(s.artworks as ArtRow[]);
-      return { id: s.id, title: s.title, slug: s.slug, description: s.description, cover: items[0] ?? null, count: items.length };
+      const entries = seriesEntries(s as unknown as SeriesRows);
+      const coverPath = entries.find((e) => e.thumb_path)?.thumb_path ?? null;
+      return { id: s.id, title: s.title, slug: s.slug, description: s.description, coverPath, count: entries.length };
     })
     .filter((s) => s.count > 0);
 }
 
 export async function getSeriesBySlug(
   slug: string,
-): Promise<{ title: string; slug: string; description: string | null; items: ArtItem[] } | null> {
+): Promise<{ title: string; slug: string; description: string | null; entries: SeriesEntry[] } | null> {
   "use cache";
-  cacheTag("art");
+  cacheTag("art", "posts");
   cacheLife("days");
 
   const { data, error } = await createPublicClient()
     .from("series")
-    .select(`title, slug, description, artworks(${ITEM_FIELDS}, published, created_at)`)
+    .select(`title, slug, description, ${SERIES_ENTRIES}`)
     .eq("published", true)
     .eq("slug", slug)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) return null;
-  return { title: data.title, slug: data.slug, description: data.description, items: publishedNewestFirst(data.artworks as ArtRow[]) };
+  return {
+    title: data.title,
+    slug: data.slug,
+    description: data.description,
+    entries: seriesEntries(data as unknown as SeriesRows),
+  };
 }
 
 export async function getArtSlugs(): Promise<{ art: string[]; series: string[] }> {
@@ -173,25 +228,16 @@ export function formatArtDate(date: string | null): string {
 
 // ---------- internals ----------
 
-type SeriesRow = { title: string; slug: string; published: boolean };
-type ArtRow = ArtItem & { published: boolean; created_at: string };
+type EntryRow<T> = T & SeriesOrderFields & { published: boolean };
+type SeriesRows = {
+  artworks: EntryRow<ArtItem>[] | null;
+  posts: EntryRow<Omit<Extract<SeriesEntry, { kind: "post" }>, "kind">>[] | null;
+};
 
-function one<T>(value: T | T[] | null): T | null {
-  return Array.isArray(value) ? (value[0] ?? null) : value;
-}
-
-/** Embedded rows: RLS already hides drafts from visitors, but filter anyway. */
-function publishedNewestFirst(rows: ArtRow[] | null): ArtItem[] {
-  return (rows ?? [])
-    .filter((r) => r.published)
-    .sort((a, b) => b.created_at.localeCompare(a.created_at))
-    .map((r) => ({
-      id: r.id,
-      title: r.title,
-      slug: r.slug,
-      category: r.category,
-      thumb_path: r.thumb_path,
-      image_width: r.image_width,
-      image_height: r.image_height,
-    }));
+/** Art and posts of a series, in order. RLS already hides drafts from visitors, but filter anyway. */
+function seriesEntries({ artworks, posts }: SeriesRows): SeriesEntry[] {
+  return inSeriesOrder([
+    ...(artworks ?? []).map((a) => ({ ...a, kind: "art" as const })),
+    ...(posts ?? []).map((p) => ({ ...p, kind: "post" as const })),
+  ]).filter((entry) => entry.published);
 }

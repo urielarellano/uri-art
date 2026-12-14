@@ -10,9 +10,9 @@ export function SeriesCards({ series }: { series: SeriesSummary[] }) {
         <li key={s.id}>
           <Link href={`/art/series/${s.slug}`} className="group block">
             <div className="aspect-[4/5] overflow-hidden bg-neutral-100">
-              {s.cover?.thumb_path && (
+              {s.coverPath && (
                 <img
-                  src={mediaUrl(s.cover.thumb_path)}
+                  src={mediaUrl(s.coverPath)}
                   alt=""
                   loading="lazy"
                   className="h-full w-full object-cover transition-opacity group-hover:opacity-85"

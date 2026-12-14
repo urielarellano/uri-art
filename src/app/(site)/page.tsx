@@ -1,12 +1,18 @@
 import Link from "next/link";
 import { ArtGrid } from "@/components/art/art-grid";
-import { getArtPage } from "@/lib/art";
+import { ArtViewer } from "@/components/art/art-viewer";
+import { getAllArt, getArtPage, toViewerItems } from "@/lib/art";
 import { getCurrentNote, type CurrentNote } from "@/lib/home";
 import { formatPostDate, getPostPage } from "@/lib/posts";
 import { mediaUrl } from "@/lib/supabase/env";
 
 export default async function Home() {
-  const [note, art, writing] = await Promise.all([getCurrentNote(), getArtPage("finished", 1), getPostPage(1)]);
+  const [note, art, allArt, writing] = await Promise.all([
+    getCurrentNote(),
+    getArtPage("finished", 1),
+    getAllArt(),
+    getPostPage(1),
+  ]);
   const hasNote = note && (note.title || note.body || note.image_path);
 
   return (
@@ -15,7 +21,9 @@ export default async function Home() {
 
       <section>
         <SectionHeading title="Recent art" href="/art" />
-        <ArtGrid items={art.items.slice(0, 8)} />
+        <ArtViewer items={toViewerItems(allArt)}>
+          <ArtGrid items={art.items.slice(0, 8)} />
+        </ArtViewer>
       </section>
 
       <section className="max-w-2xl">

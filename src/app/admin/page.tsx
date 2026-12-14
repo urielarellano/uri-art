@@ -1,44 +1,42 @@
 import { Suspense } from "react";
-import Link from "next/link";
+import { ImageField } from "@/components/admin/image-field";
 import { requireAdmin } from "@/lib/auth";
-import { ImportForm } from "./import-form";
+import { mediaUrl } from "@/lib/supabase/env";
+import { removeCurrentImage, setCurrentImage } from "./home/actions";
+import { CurrentForm } from "./home/current-form";
 
-export default function AdminHome() {
+export default function AdminHomePage() {
   return (
-    <div className="flex flex-col gap-12">
-      <section>
-        <h1 className="mb-4 text-xl">Import writing from Google Docs</h1>
-        <ImportForm />
-      </section>
-      <section>
-        <h2 className="mb-4 text-xl">Posts</h2>
-        <Suspense fallback={<p className="text-sm text-neutral-500">Loading…</p>}>
-          <PostList />
-        </Suspense>
-      </section>
+    <div className="flex flex-col gap-6">
+      <h1 className="text-xl">Home page: current thing</h1>
+      <p className="text-sm text-neutral-500">The box at the top of the home page. Leave it empty to hide it.</p>
+      <Suspense fallback={<p className="text-sm text-neutral-500">Loading…</p>}>
+        <CurrentEditor />
+      </Suspense>
     </div>
   );
 }
 
-async function PostList() {
+async function CurrentEditor() {
   const { supabase } = await requireAdmin();
-  const { data: posts, error } = await supabase
-    .from("posts")
-    .select("id, title, published, updated_at")
-    .order("updated_at", { ascending: false });
+  const [{ data: note }, { data: posts }] = await Promise.all([
+    supabase.from("current_note").select("title, body, image_path, post_id").eq("id", 1).single(),
+    supabase.from("posts").select("id, title, published").order("updated_at", { ascending: false }),
+  ]);
+  if (!note) return <p className="text-sm text-red-700">Couldn&apos;t load the current thing.</p>;
 
-  if (error) return <p className="text-sm text-red-700">Couldn&apos;t load posts: {error.message}</p>;
-  if (!posts?.length) return <p className="text-sm text-neutral-500">No posts yet.</p>;
   return (
-    <ul className="divide-y divide-neutral-200 border-y border-neutral-200">
-      {posts.map((p) => (
-        <li key={p.id}>
-          <Link href={`/admin/posts/${p.id}`} className="flex items-center justify-between gap-4 py-3 hover:bg-neutral-50">
-            <span>{p.title}</span>
-            <span className="shrink-0 text-xs text-neutral-500">{p.published ? "Published" : "Draft"}</span>
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <div className="flex flex-col gap-8">
+      <section className="flex flex-col gap-2">
+        <h2 className="text-sm">Image (optional)</h2>
+        <ImageField
+          folder="home"
+          currentUrl={note.image_path ? mediaUrl(note.image_path) : null}
+          save={setCurrentImage}
+          remove={removeCurrentImage}
+        />
+      </section>
+      <CurrentForm note={note} posts={posts ?? []} />
+    </div>
   );
 }

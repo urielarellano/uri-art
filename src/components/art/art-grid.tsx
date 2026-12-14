@@ -1,10 +1,13 @@
-import Link from "next/link";
 import type { ArtItem } from "@/lib/art";
 import { mediaUrl } from "@/lib/supabase/env";
+import { ViewerLink } from "./art-viewer";
 
 const THUMB_EDGE = 640;
 
-/** Masonry grid: every piece keeps its own shape, nothing is cropped. */
+/**
+ * Masonry grid: every piece keeps its own shape, nothing is cropped.
+ * Inside an <ArtViewer>, clicking a piece opens it full-screen.
+ */
 export function ArtGrid({ items }: { items: ArtItem[] }) {
   if (!items.length) return <p className="text-neutral-500">Nothing here yet.</p>;
   return (
@@ -18,10 +21,10 @@ export function ArtGrid({ items }: { items: ArtItem[] }) {
   );
 }
 
-export function ArtTile({ item, href }: { item: ArtItem; href?: string }) {
+export function ArtTile({ item }: { item: ArtItem }) {
   const size = thumbSize(item);
   return (
-    <Link href={href ?? `/art/${item.slug}`} className="group block">
+    <ViewerLink artId={item.id} href={`/art/${item.slug}`} className="group block">
       {item.thumb_path && (
         <img
           src={mediaUrl(item.thumb_path)}
@@ -33,7 +36,7 @@ export function ArtTile({ item, href }: { item: ArtItem; href?: string }) {
         />
       )}
       {item.title && <p className="mt-1.5 truncate text-sm text-neutral-600">{item.title}</p>}
-    </Link>
+    </ViewerLink>
   );
 }
 

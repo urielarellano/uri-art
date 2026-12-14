@@ -131,7 +131,7 @@ export async function deletePost(id: string): Promise<void> {
     if (post.source_doc_id) await removeOldImages(supabase, `posts/${post.source_doc_id}`);
   }
   updateTag("posts");
-  redirect("/admin");
+  redirect("/admin/writing");
 }
 
 // ---------- internals ----------

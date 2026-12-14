@@ -92,6 +92,11 @@ body {
 
 /* ---------- Artwork full-screen view ---------- */
 .lightbox::backdrop {
+  background: rgb(0 0 0 / 0.8);
+  transition: background-color 200ms;
+}
+/* A bit darker while the picture is enlarged (controls hidden). */
+.lightbox[data-enlarged]::backdrop {
   background: rgb(0 0 0 / 0.88);
 }
 .lightbox[open] {

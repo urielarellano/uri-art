@@ -11,7 +11,7 @@ export function PieceSkeleton() {
   return (
     <main className="mx-auto w-full max-w-6xl px-6 py-8">
       <div className="mb-4 h-5" />
-      <div className={`mx-auto aspect-[4/3] max-h-[85vh] w-full max-w-3xl ${block}`} />
+      <div className={`mx-auto aspect-[4/3] max-h-[max(16rem,calc(100svh-17rem))] w-full max-w-3xl ${block}`} />
     </main>
   );
 }

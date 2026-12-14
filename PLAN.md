@@ -3,9 +3,10 @@
 Personal website for my art: drawing/painting/digital art (CSP), writing, and maybe videos later (e.g. dance, via YouTube embeds). It needs to work on laptop and phone. Only I can log in to upload and organize content.
 
 Status: v1 features built. Site name: **Uri**.
-- Public: home (current thing + recent art + recent writing), `/art` (+ finished, sketches, series, piece pages with full-screen view), `/writing` (+ post pages with thumbnails), `/about` (text + contact box), custom not-found page.
-- Admin (`/admin`, or the small dot in the header when logged in): writing (Google Doc import, edit, thumbnail, delete), art (upload, edit, delete), series (rename, description, publish, delete), home box, messages inbox.
-- Next: put it online (GitHub + Vercel), then the "Later" list.
+- Public: home (current thing + recent art + recent writing), `/art` (+ finished, sketches, series, piece pages; clicking art opens a full-screen viewer that browses the list it was opened from), `/writing` (+ post pages with thumbnails), `/about` (text + contact box), custom not-found page.
+- Admin (`/admin`, or the small dot in the header when logged in): writing (Google Doc import, edit, thumbnail, delete), art (upload, edit, delete), series (rename, description, publish, delete; holds art and posts, with pinning and reordering), home box, messages inbox.
+- Next: posts that mix several artworks with text (the viewer then browses just that post's art: wrap it in `<ArtViewer items={…}>`).
+- Then: put it online (GitHub + Vercel), then the "Later" list.
 
 ## Writing: planned additions
 - **Thumbnail per post (done):** upload an image per post in the admin. Shows next to each post in the writing list, and on the post page above or below the title (chosen per post).
@@ -39,7 +40,7 @@ Home
 
 ## Content model (v1, simple; see supabase/schema.sql for the real thing)
 - **Artwork:** title, image(s), date, description, category (sketch | finished), series (optional), published flag
-- **Series:** title, description, cover, ordered artworks
+- **Series:** title, description, ordered artworks and posts, pins (an item is in one series at a time)
 - **Post:** title, slug, date, content (sanitized HTML), source Google Doc ID (optional), published flag
 - **Current:** text, image, optional link to a post (one row, editable)
 
@@ -83,8 +84,7 @@ Free projects pause after about a week with no database activity (you get warnin
 ## Later
 - Email notification when a contact message arrives (needs an email service such as Resend; messages are already saved in the admin inbox)
 - Stronger spam protection for the contact box if needed (e.g. Cloudflare Turnstile); right now it uses a hidden field and a minimum time on the page
-- Drag to reorder artworks and series
-- Lightbox with swipe between pieces
+- Drag to reorder the main art list and the series list
 - Comments
 - Process/WIP images on finished pieces
 - Video section (YouTube embeds)

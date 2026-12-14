@@ -20,11 +20,11 @@ type Item = {
 
 const NEW_SERIES = "__new";
 
-export function UploadForm({ series: initialSeries }: { series: Series[] }) {
+export function UploadForm({ series: initialSeries, presetSeriesId = "" }: { series: Series[]; presetSeriesId?: string }) {
   const [items, setItems] = useState<Item[]>([]);
   const [category, setCategory] = useState<"sketch" | "finished">("finished");
   const [seriesList, setSeriesList] = useState(initialSeries);
-  const [seriesId, setSeriesId] = useState("");
+  const [seriesId, setSeriesId] = useState(presetSeriesId);
   const [newSeries, setNewSeries] = useState("");
   const [madeOn, setMadeOn] = useState("");
   const [published, setPublished] = useState(true);
@@ -222,7 +222,12 @@ export function UploadForm({ series: initialSeries }: { series: Series[] }) {
 
       {done > 0 && !busy && pending === 0 && (
         <p className="text-sm">
-          {done} uploaded. <Link href="/admin/art" className="underline">See all art</Link>
+          {done} uploaded.{" "}
+          {seriesId && seriesId !== NEW_SERIES ? (
+            <Link href={`/admin/series/${seriesId}`} className="underline">Go to the series</Link>
+          ) : (
+            <Link href="/admin/art" className="underline">See all art</Link>
+          )}
         </p>
       )}
     </div>

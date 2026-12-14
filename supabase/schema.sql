@@ -168,3 +168,32 @@ drop policy if exists "admin update" on public.messages;
 create policy "admin update" on public.messages for update to authenticated using (public.is_admin()) with check (public.is_admin());
 drop policy if exists "admin delete" on public.messages;
 create policy "admin delete" on public.messages for delete to authenticated using (public.is_admin());
+
+-- ---------- Series: posts, order and pins ----------
+-- A series holds artworks and posts. Order: pinned first, then by position.
+-- Items without a position (just added) come before the others, newest first.
+alter table public.posts add column if not exists series_id uuid references public.series on delete set null;
+alter table public.posts add column if not exists series_position int;
+alter table public.posts add column if not exists series_pinned boolean not null default false;
+alter table public.artworks add column if not exists series_position int;
+alter table public.artworks add column if not exists series_pinned boolean not null default false;
+
+-- Saves the whole order of a series in one go. Runs with the caller's rights,
+-- so the access rules above still apply.
+create or replace function public.set_series_order(target_series uuid, item_ids uuid[])
+returns void
+language sql security invoker
+set search_path = ''
+as $$
+  update public.artworks a set series_position = o.n
+    from unnest(item_ids) with ordinality as o(id, n)
+    where a.id = o.id and a.series_id = target_series;
+  update public.posts p set series_position = o.n
+    from unnest(item_ids) with ordinality as o(id, n)
+    where p.id = o.id and p.series_id = target_series;
+$$;
+revoke execute on function public.set_series_order(uuid, uuid[]) from public, anon;
+grant execute on function public.set_series_order(uuid, uuid[]) to authenticated;
+
+-- Make the API notice the new columns right away.
+notify pgrst, 'reload schema';
