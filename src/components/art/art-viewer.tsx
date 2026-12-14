@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ComponentP
 import Link from "next/link";
 import { Chevron } from "@/components/chevron";
 import { mediaUrl } from "@/lib/supabase/env";
+import { WritingBadge } from "./writing-badge";
 
 /**
  * Full-screen art viewer.
@@ -11,10 +12,22 @@ import { mediaUrl } from "@/lib/supabase/env";
  * Wrap part of a page in <ArtViewer items={…}> and use <ViewerLink> for each
  * picture inside it. Clicking one opens it, and Prev/Next moves through `items`
  * in the order given. So the page decides what is browsed: all art, one
- * category, one series, or the pieces in a post.
+ * category, one series (whose writings show as a card), or the pieces in a post.
  */
 
-export type ViewerItem = {
+export type ViewerItem = ViewerArt | ViewerPost;
+
+export type ViewerPost = {
+  kind: "post";
+  id: string;
+  title: string;
+  slug: string;
+  excerpt: string | null;
+  thumb_path: string | null;
+};
+
+export type ViewerArt = {
+  kind: "art";
   id: string;
   title: string;
   slug: string;
@@ -140,9 +153,11 @@ function ViewerDialog({ items, start, onClose }: { items: ViewerItem[]; start: n
 
   const close = () => dialogRef.current?.close();
   const item = items[index];
-  const href = `/art/${item.slug}`;
+  const isPost = item.kind === "post";
+  /** Writings can't be enlarged, so the controls always show with them. */
+  const showControls = showInfo || isPost;
   const many = items.length > 1;
-  const hasDetails = Boolean(item.description || item.date || item.series || item.posts.length);
+  const hasDetails = !isPost && Boolean(item.description || item.date || item.series || item.posts.length);
   const detailsOpen = showDetails && showInfo && hasDetails;
   const closeDetails = () => {
     setShowDetails(false);
@@ -162,7 +177,7 @@ function ViewerDialog({ items, start, onClose }: { items: ViewerItem[]; start: n
         closeDetails();
       }}
       aria-label="Art viewer"
-      data-enlarged={showInfo ? undefined : ""}
+      data-enlarged={showControls ? undefined : ""}
       className="lightbox m-0 [--bar:6.5rem] sm:[--bar:3.5rem] h-dvh max-h-none w-dvw max-w-none overflow-hidden bg-transparent p-0 text-sm text-white outline-none"
     >
       <div
@@ -179,7 +194,10 @@ function ViewerDialog({ items, start, onClose }: { items: ViewerItem[]; start: n
             className="flex h-full w-full shrink-0 snap-center snap-always items-center justify-center"
           >
             {/* Only load the current picture and the ones next to it. */}
-            {Math.abs(i - index) <= 1 && (
+            {Math.abs(i - index) <= 1 && it.kind === "post" && (
+              <PostCard post={it} focusable={i === index} onLeave={close} />
+            )}
+            {Math.abs(i - index) <= 1 && it.kind === "art" && (
               <div className="relative">
                 <button
                   type="button"
@@ -210,7 +228,7 @@ function ViewerDialog({ items, start, onClose }: { items: ViewerItem[]; start: n
         that don't apply are faded, not removed, so the row stays put.
       */}
       <div
-        className={`pointer-events-none absolute inset-0 flex flex-wrap content-end items-center justify-center gap-x-2 gap-y-2.5 px-2 max-[359px]:gap-x-1 pb-6 transition-opacity duration-200 motion-reduce:transition-none sm:block sm:p-0 ${showInfo ? "" : "invisible opacity-0"}`}
+        className={`pointer-events-none absolute inset-0 flex flex-wrap content-end items-center justify-center gap-x-2 gap-y-2.5 px-2 max-[359px]:gap-x-1 pb-6 transition-opacity duration-200 motion-reduce:transition-none sm:block sm:p-0 ${showControls ? "" : "invisible opacity-0"}`}
       >
         <div className="order-2 flex gap-2 max-[359px]:gap-1 sm:absolute sm:right-5 sm:top-0 sm:h-14 sm:items-center">
           <button
@@ -222,8 +240,8 @@ function ViewerDialog({ items, start, onClose }: { items: ViewerItem[]; start: n
           >
             Details
           </button>
-          {item.hasPage && (
-            <Link href={href} onClick={close} className={BUTTON}>
+          {(isPost || item.hasPage) && (
+            <Link href={`/${isPost ? "writing" : "art"}/${item.slug}`} onClick={close} className={BUTTON}>
               View page
             </Link>
           )}
@@ -270,8 +288,36 @@ function ViewerDialog({ items, start, onClose }: { items: ViewerItem[]; start: n
   );
 }
 
+/** A writing among the pictures: enough to choose whether to open it. */
+function PostCard({ post, focusable, onLeave }: { post: ViewerPost; focusable: boolean; onLeave: () => void }) {
+  return (
+    <Link
+      href={`/writing/${post.slug}`}
+      onClick={onLeave}
+      tabIndex={focusable ? 0 : -1}
+      draggable={false}
+      className="group flex max-h-[calc(100dvh-2*var(--bar))] w-96 max-w-[calc(100dvw-3rem)] flex-col overflow-hidden bg-white text-neutral-900"
+    >
+      {post.thumb_path && (
+        <img
+          src={mediaUrl(post.thumb_path)}
+          alt=""
+          draggable={false}
+          className="max-h-[45dvh] min-h-0 w-full bg-neutral-100 object-cover"
+        />
+      )}
+      <span className="flex shrink-0 flex-col items-start gap-3 p-6">
+        <WritingBadge />
+        <span className="line-clamp-3 max-w-full break-words text-2xl leading-snug">{post.title}</span>
+        {post.excerpt && <span className="line-clamp-4 leading-relaxed text-neutral-600">{post.excerpt}</span>}
+        <span className="btn mt-1">Read</span>
+      </span>
+    </Link>
+  );
+}
+
 /** See-through panel over the right side of the picture. */
-function Details({ item, onClose, onLeave }: { item: ViewerItem; onClose: () => void; onLeave: () => void }) {
+function Details({ item, onClose, onLeave }: { item: ViewerArt; onClose: () => void; onLeave: () => void }) {
   return (
     <aside
       aria-label="Details"
@@ -329,7 +375,7 @@ function Details({ item, onClose, onLeave }: { item: ViewerItem; onClose: () => 
  * edges of the screen, without cropping.
  * Worked out from the saved size so nothing jumps while it loads.
  */
-function fitToScreen({ image_width: w, image_height: h }: ViewerItem, fill: boolean): React.CSSProperties {
+function fitToScreen({ image_width: w, image_height: h }: ViewerArt, fill: boolean): React.CSSProperties {
   const maxWidth = fill ? "100dvw" : "calc(100dvw - 1.5rem)";
   const maxHeight = fill ? "100dvh" : "calc(100dvh - 2 * var(--bar))";
   if (!w || !h) return { maxWidth, maxHeight };

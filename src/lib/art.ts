@@ -1,6 +1,6 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import type { ViewerItem } from "@/components/art/art-viewer";
+import type { ViewerArt, ViewerItem } from "@/components/art/art-viewer";
 import { inSeriesOrder, type SeriesOrderFields } from "@/lib/series";
 import { createPublicClient } from "@/lib/supabase/public";
 
@@ -40,6 +40,8 @@ export type SeriesSummary = {
   title: string;
   slug: string;
   description: string | null;
+  /** An ordered story, rather than a collection. */
+  isStory: boolean;
   /** The chosen thumbnail, or that of the first item that has one. */
   coverPath: string | null;
   count: number;
@@ -49,6 +51,14 @@ export type SeriesSummary = {
 export type SeriesEntry =
   | (ArtItem & { kind: "art" })
   | { kind: "post"; id: string; title: string; slug: string; excerpt: string | null; thumb_path: string | null };
+
+/** A series with everything in it, in order. */
+export type Series = Omit<SeriesSummary, "id" | "count"> & { entries: SeriesEntry[] };
+
+/** Where an artwork or post is in its series. */
+export type SeriesPlace = { series: Series; index: number };
+
+export const entryHref = (entry: SeriesEntry) => `/${entry.kind === "art" ? "art" : "writing"}/${entry.slug}`;
 
 const ITEM_FIELDS = "id, title, slug, category, image_path, thumb_path, image_width, image_height, description, made_on, series(title, slug, published), posts(title, slug, published)";
 
@@ -118,8 +128,9 @@ export async function getArtByIds(ids: string[]): Promise<ArtItem[]> {
 }
 
 /** What the full-screen viewer needs, in the order given. */
-export function toViewerItems(items: ViewerSource[]): ViewerItem[] {
+export function toViewerItems(items: ViewerSource[]): ViewerArt[] {
   return items.map((a) => ({
+    kind: "art",
     id: a.id,
     title: a.title,
     slug: a.slug,
@@ -134,12 +145,21 @@ export function toViewerItems(items: ViewerSource[]): ViewerItem[] {
   }));
 }
 
+/** The same for a series, where posts are shown as a card. */
+export function toSeriesViewerItems(entries: SeriesEntry[]): ViewerItem[] {
+  return entries.flatMap((e): ViewerItem[] =>
+    e.kind === "art"
+      ? toViewerItems([e])
+      : [{ kind: "post", id: e.id, title: e.title, slug: e.slug, excerpt: e.excerpt, thumb_path: e.thumb_path }],
+  );
+}
+
 type ViewerSource = Omit<ArtItem, "category" | "thumb_path">;
 
 /** The viewer shows about this much of a description, then "Read more". */
 const VIEWER_DESCRIPTION = 320;
 
-function shorten(text: string | null): Pick<ViewerItem, "description" | "descriptionCut"> {
+function shorten(text: string | null): Pick<ViewerArt, "description" | "descriptionCut"> {
   if (!text || text.length <= VIEWER_DESCRIPTION) return { description: text, descriptionCut: false };
   // Cut at the last space, so no word is split.
   return { description: `${text.slice(0, VIEWER_DESCRIPTION).replace(/\s+\S*$/, "")}…`, descriptionCut: true };
@@ -191,7 +211,7 @@ export async function getSeriesList(): Promise<SeriesSummary[]> {
 
   const { data, error } = await createPublicClient()
     .from("series")
-    .select(`id, title, slug, description, cover_path, sort_order, ${SERIES_ENTRIES}`)
+    .select(`id, title, slug, description, cover_path, is_story, sort_order, ${SERIES_ENTRIES}`)
     .eq("published", true)
     .order("sort_order")
     .order("title");
@@ -199,34 +219,35 @@ export async function getSeriesList(): Promise<SeriesSummary[]> {
 
   return (data ?? [])
     .map((s) => {
-      const entries = seriesEntries(s as unknown as SeriesRows);
-      const coverPath = s.cover_path ?? entries.find((e) => e.thumb_path)?.thumb_path ?? null;
-      return { id: s.id, title: s.title, slug: s.slug, description: s.description, coverPath, count: entries.length };
+      const { entries, ...series } = toSeries(s as unknown as SeriesRow);
+      return { id: s.id, ...series, count: entries.length };
     })
     .filter((s) => s.count > 0);
 }
 
-export async function getSeriesBySlug(
-  slug: string,
-): Promise<{ title: string; slug: string; description: string | null; entries: SeriesEntry[] } | null> {
+export async function getSeriesBySlug(slug: string): Promise<Series | null> {
   "use cache";
   cacheTag("art", "posts");
   cacheLife("days");
 
   const { data, error } = await createPublicClient()
     .from("series")
-    .select(`title, slug, description, ${SERIES_ENTRIES}`)
+    .select(`title, slug, description, cover_path, is_story, ${SERIES_ENTRIES}`)
     .eq("published", true)
     .eq("slug", slug)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  if (!data) return null;
-  return {
-    title: data.title,
-    slug: data.slug,
-    description: data.description,
-    entries: seriesEntries(data as unknown as SeriesRows),
-  };
+  return data && toSeries(data as unknown as SeriesRow);
+}
+
+/** Where an artwork or post is in its series; null if it isn't in a visible one. */
+export async function getSeriesPlace(item: {
+  id: string;
+  series: { slug: string } | null;
+}): Promise<SeriesPlace | null> {
+  const series = item.series && (await getSeriesBySlug(item.series.slug));
+  const index = series ? series.entries.findIndex((e) => e.id === item.id) : -1;
+  return series && index >= 0 ? { series, index } : null;
 }
 
 export async function getArtSlugs(): Promise<{ art: string[]; series: string[] }> {
@@ -253,15 +274,31 @@ export function formatArtDate(date: string | null): string {
 // ---------- internals ----------
 
 type EntryRow<T> = T & SeriesOrderFields & { published: boolean };
-type SeriesRows = {
+type SeriesRow = {
+  title: string;
+  slug: string;
+  description: string | null;
+  cover_path: string | null;
+  is_story: boolean;
   artworks: EntryRow<ArtItem>[] | null;
   posts: EntryRow<Omit<Extract<SeriesEntry, { kind: "post" }>, "kind">>[] | null;
 };
 
-/** Art and posts of a series, in order. RLS already hides drafts from visitors, but filter anyway. */
-function seriesEntries({ artworks, posts }: SeriesRows): SeriesEntry[] {
-  return inSeriesOrder([
-    ...(artworks ?? []).map((a) => ({ ...a, kind: "art" as const })),
-    ...(posts ?? []).map((p) => ({ ...p, kind: "post" as const })),
-  ]).filter((entry) => entry.published);
+function toSeries(row: SeriesRow): Series {
+  // RLS already hides drafts from visitors, but filter anyway.
+  const entries = inSeriesOrder(
+    [
+      ...(row.artworks ?? []).map((a) => ({ ...a, kind: "art" as const })),
+      ...(row.posts ?? []).map((p) => ({ ...p, kind: "post" as const })),
+    ],
+    row.is_story,
+  ).filter((entry) => entry.published);
+  return {
+    title: row.title,
+    slug: row.slug,
+    description: row.description,
+    isStory: row.is_story,
+    coverPath: row.cover_path ?? entries.find((e) => e.thumb_path)?.thumb_path ?? null,
+    entries,
+  };
 }

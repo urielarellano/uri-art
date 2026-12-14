@@ -5,8 +5,20 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { CATEGORY_LABEL, CATEGORY_PATH } from "@/components/art/category-page";
 import { BackToSection } from "@/components/art/section-memory";
 import { ArtViewer, ViewerLink } from "@/components/art/art-viewer";
+import { SeriesLine, SeriesSteps } from "@/components/art/series-place";
 import { Chevron } from "@/components/chevron";
-import { formatArtDate, getAllArt, getArtSlugs, getArtworkBySlug, getNeighbors, toViewerItems } from "@/lib/art";
+import {
+  formatArtDate,
+  getAllArt,
+  getArtSlugs,
+  getArtworkBySlug,
+  getNeighbors,
+  getSeriesPlace,
+  toSeriesViewerItems,
+  toViewerItems,
+  type Artwork,
+  type SeriesPlace,
+} from "@/lib/art";
 import { mediaUrl } from "@/lib/supabase/env";
 import { PieceSkeleton } from "@/components/skeletons";
 
@@ -45,7 +57,8 @@ async function Content({ params }: { params: PageProps<"/art/[slug]">["params"] 
   if (slug !== slug.toLowerCase()) permanentRedirect(`/art/${slug.toLowerCase()}`);
   const art = await getArtworkBySlug(slug);
   if (!art) notFound();
-  const [{ newer, older }, allArt] = await Promise.all([getNeighbors(art), getAllArt()]);
+  const place = await getSeriesPlace(art);
+  const viewerItems = await viewerItemsFor(art, place);
 
   return (
     <main className="mx-auto w-full max-w-6xl px-6 py-8">
@@ -53,7 +66,7 @@ async function Content({ params }: { params: PageProps<"/art/[slug]">["params"] 
         <BackToSection fallback={{ path: CATEGORY_PATH[art.category], label: CATEGORY_LABEL[art.category] }} />
       </div>
       <figure>
-        <ArtViewer items={toViewerItems(allArt)}>
+        <ArtViewer items={viewerItems}>
           <ViewerLink artId={art.id} href={mediaUrl(art.image_path)} className="mx-auto block w-fit max-w-4xl cursor-zoom-in">
             <img
               src={mediaUrl(art.image_path)}
@@ -70,10 +83,10 @@ async function Content({ params }: { params: PageProps<"/art/[slug]">["params"] 
           {art.title && <h1 className="text-2xl">{art.title}</h1>}
           <p className="mt-1 text-sm text-neutral-500">
             {[formatArtDate(art.made_on), art.category === "sketch" ? "Sketch" : null].filter(Boolean).join(" · ")}
-            {art.series && (
+            {place && (
               <>
                 {art.made_on || art.category === "sketch" ? " · " : ""}
-                Part of <Link href={`/art/series/${art.series.slug}`} className="underline underline-offset-2">{art.series.title}</Link>
+                <SeriesLine place={place} />
               </>
             )}
           </p>
@@ -92,27 +105,43 @@ async function Content({ params }: { params: PageProps<"/art/[slug]">["params"] 
         </figcaption>
       </figure>
 
-      <nav className="mx-auto mt-16 flex max-w-2xl items-center justify-between gap-4 border-t border-neutral-200 pt-6 text-sm">
-        {newer ? (
-          <Link href={`/art/${newer.slug}`} className="group flex shrink-0 items-center gap-2">
-            <Chevron direction="left" />
-            <span className="leading-tight group-hover:underline">Newer <br />piece</span>
-          </Link>
-        ) : (
-          <span />
-        )}
-        <Link href={CATEGORY_PATH[art.category]} className="text-center text-neutral-500 hover:text-neutral-900">
-          All {CATEGORY_LABEL[art.category].toLowerCase()}
-        </Link>
-        {older ? (
-          <Link href={`/art/${older.slug}`} className="group flex shrink-0 items-center gap-2 text-right">
-            <span className="leading-tight group-hover:underline">Older <br />piece</span>
-            <Chevron direction="right" />
-          </Link>
-        ) : (
-          <span />
-        )}
-      </nav>
+      {place ? <SeriesSteps place={place} /> : <NewerOlder art={art} />}
     </main>
+  );
+}
+
+/**
+ * What "click to enlarge" browses: the whole collection it's in, or all art if
+ * it's in no series. In a story only this piece, so nobody skips ahead.
+ */
+async function viewerItemsFor(art: Artwork, place: SeriesPlace | null) {
+  if (!place) return toViewerItems(await getAllArt());
+  return place.series.isStory ? toViewerItems([art]) : toSeriesViewerItems(place.series.entries);
+}
+
+async function NewerOlder({ art }: { art: Artwork }) {
+  const { newer, older } = await getNeighbors(art);
+  return (
+    <nav className="mx-auto mt-16 flex max-w-2xl items-center justify-between gap-4 border-t border-neutral-200 pt-6 text-sm">
+      {newer ? (
+        <Link href={`/art/${newer.slug}`} className="group flex shrink-0 items-center gap-2">
+          <Chevron direction="left" />
+          <span className="leading-tight group-hover:underline">Newer <br />piece</span>
+        </Link>
+      ) : (
+        <span />
+      )}
+      <Link href={CATEGORY_PATH[art.category]} className="text-center text-neutral-500 hover:text-neutral-900">
+        All {CATEGORY_LABEL[art.category].toLowerCase()}
+      </Link>
+      {older ? (
+        <Link href={`/art/${older.slug}`} className="group flex shrink-0 items-center gap-2 text-right">
+          <span className="leading-tight group-hover:underline">Older <br />piece</span>
+          <Chevron direction="right" />
+        </Link>
+      ) : (
+        <span />
+      )}
+    </nav>
   );
 }

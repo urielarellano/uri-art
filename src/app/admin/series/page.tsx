@@ -22,7 +22,7 @@ async function SeriesList() {
   const itemFields = "thumb_path, published, series_pinned, series_position, created_at";
   const { data: series, error } = await supabase
     .from("series")
-    .select(`id, title, published, cover_path, artworks(${itemFields}), posts(${itemFields})`)
+    .select(`id, title, published, cover_path, is_story, artworks(${itemFields}), posts(${itemFields})`)
     .order("title");
   if (error) return <p className="text-sm text-red-700">Couldn&apos;t load series: {error.message}</p>;
   if (!series?.length) return <p className="text-sm text-neutral-500">No series yet.</p>;
@@ -30,7 +30,7 @@ async function SeriesList() {
   return (
     <ul className="divide-y divide-neutral-200 border-y border-neutral-200">
       {series.map((s) => {
-        const items = inSeriesOrder([...s.artworks, ...s.posts]);
+        const items = inSeriesOrder([...s.artworks, ...s.posts], s.is_story);
         const count = items.length;
         // Same picture visitors see: the chosen one, or the first published item's.
         const cover = s.cover_path ?? items.find((i) => i.published && i.thumb_path)?.thumb_path;
@@ -44,7 +44,7 @@ async function SeriesList() {
                 <span className="min-w-0 break-words">{s.title}</span>
               </span>
               <span className="shrink-0 text-xs text-neutral-500">
-                {count} item{count === 1 ? "" : "s"} · {s.published ? "Published" : "Hidden"}
+                {s.is_story ? "Story" : "Collection"} · {count} item{count === 1 ? "" : "s"} · {s.published ? "Published" : "Hidden"}
               </span>
             </Link>
           </li>

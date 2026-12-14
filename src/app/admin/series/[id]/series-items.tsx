@@ -15,7 +15,7 @@ export type SeriesItem = SeriesOrderFields & {
 };
 
 /** The pieces and posts in a series: reorder (drag or arrows), pin, remove. Saves right away. */
-export function SeriesItems({ seriesId, items: saved }: { seriesId: string; items: SeriesItem[] }) {
+export function SeriesItems({ seriesId, isStory, items: saved }: { seriesId: string; isStory: boolean; items: SeriesItem[] }) {
   const [items, setItems] = useOptimistic(saved);
   const [, startTransition] = useTransition();
   const [error, setError] = useState("");
@@ -123,7 +123,7 @@ export function SeriesItems({ seriesId, items: saved }: { seriesId: string; item
                   onClick={() => {
                     const pinned = !item.series_pinned;
                     const next = items.map((it) => (it.id === item.id ? { ...it, series_pinned: pinned } : it));
-                    apply(inSeriesOrder(next), () => setSeriesPinned(ref, pinned));
+                    apply(inSeriesOrder(next, isStory), () => setSeriesPinned(ref, pinned));
                   }}
                   className="btn-secondary w-16"
                 >

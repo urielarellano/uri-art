@@ -27,6 +27,8 @@ export type Post = PostSummary & {
   image_width: number | null;
   image_height: number | null;
   image_position: "above" | "below";
+  /** Null if it has none, or if the series is hidden. */
+  series: { slug: string } | null;
 };
 
 export async function getPostPage(page: number): Promise<{ posts: PostSummary[]; totalPages: number }> {
@@ -60,19 +62,21 @@ export async function getPostPage(page: number): Promise<{ posts: PostSummary[];
 
 export async function getPostBySlug(slug: string): Promise<Post | null> {
   "use cache";
-  cacheTag("posts");
+  cacheTag("posts", "art"); // Series changes refresh "art".
   cacheLife("days");
 
   const { data, error } = await createPublicClient()
     .from("posts")
     .select(
-      "id, title, slug, excerpt, published_at, thumb_path, content_html, image_path, image_width, image_height, image_position, body",
+      "id, title, slug, excerpt, published_at, thumb_path, content_html, image_path, image_width, image_height, image_position, body, series(slug, published)",
     )
     .eq("published", true)
     .eq("slug", slug)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  return data && { ...data, body: data.body ? cleanDoc(data.body) : null };
+  if (!data) return null;
+  const series = data.series as unknown as { slug: string; published: boolean } | null;
+  return { ...data, body: data.body ? cleanDoc(data.body) : null, series: series?.published ? series : null };
 }
 
 export async function getPublishedSlugs(): Promise<string[]> {

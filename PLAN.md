@@ -4,16 +4,17 @@ Personal website for my art: drawing/painting/digital art (CSP), writing, and ma
 
 Status: v1 features built. Site name: **Uri**.
 - Public: home (current thing + recent art + recent writing), `/art` (+ finished, sketches, series, piece pages; clicking art opens a full-screen viewer that browses the list it was opened from), `/writing` (+ post pages with thumbnails), `/about` (text + contact box), custom not-found page.
-- Admin (`/admin`, or the small dot in the header when logged in): writing (Google Doc import, edit, thumbnail, delete), art (upload, edit, delete), series (rename, description, publish, delete; holds art and posts, with pinning and reordering), home box, messages inbox.
+- Admin (`/admin`, or the small dot in the header when logged in): writing (Google Doc import, edit, thumbnail, delete), art (upload, edit, delete), series (rename, description, collection or ordered story, publish, delete; holds art and posts, with pinning and reordering), home box, messages inbox.
 - Posts written in the admin mix text (normal and bold) with artworks. They save by themselves to a private draft with a history; publishing copies the draft to the site and clears the history. The viewer goes through just that post's art. To allow more formatting: `post-editor.tsx`, `lib/post-doc.ts`, `components/art-post.tsx`.
+- A series is a **collection** (art opens in the viewer, where writings show as a card) or an **ordered story** (numbered parts, "Start reading", each part opens its own page). Either way, the pages of its art and writing have Previous/Next through the series, instead of Newer/Older piece.
 - Then: put it online (GitHub + Vercel), then the "Later" list.
 
 ## Writing: planned additions
 - **Thumbnail per post (done):** upload an image per post in the admin. Shows next to each post in the writing list, and on the post page above or below the title (chosen per post).
-- **Collections (definitely, later):** ordered groups, like art series, e.g. a multi-part essay. Shows "Part 2 of 4" with next/previous links.
+- **Multi-part writing (done through series):** an ordered story shows "Part 2 of 4" with next/previous links. Open question: should series live under Writing instead of Art, or under both?
 - **Year archive (probably, later):** group the writing list by year. No new data needed.
-- **Tags: not planned.** They feel too social-media. Revisit only if collections aren't enough.
-- Add collections and archive once there are about 10 or more posts.
+- **Tags: not planned.** They feel too social-media. Revisit only if series aren't enough.
+- Add the archive once there are about 10 or more posts.
 
 ## Decided
 
@@ -40,7 +41,7 @@ Home
 
 ## Content model (v1, simple; see supabase/schema.sql for the real thing)
 - **Artwork:** title, image(s), date, description, category (sketch | finished), series (optional), published flag
-- **Series:** title, description, ordered artworks and posts, pins (an item is in one series at a time)
+- **Series:** title, description, collection or story, ordered artworks and posts, pins (an item is in one series at a time)
 - **Post:** title, slug, date, content (sanitized HTML), source Google Doc ID (optional), published flag
 - **Current:** text, image, optional link to a post (one row, editable)
 

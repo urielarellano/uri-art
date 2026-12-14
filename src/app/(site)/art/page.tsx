@@ -28,14 +28,14 @@ export default async function ArtPage() {
           <Section title="Finished pieces" href="/art/finished" total={finished.total}>
             <ArtGrid items={finished.items.slice(0, PREVIEW)} />
           </Section>
+          <Section title="Sketches" href="/art/sketches" total={sketches.total}>
+            <ArtGrid items={sketches.items.slice(0, PREVIEW)} />
+          </Section>
           {series.length > 0 && (
             <Section title="Series" href="/art/series" total={series.length}>
               <SeriesCards series={series.slice(0, 4)} />
             </Section>
           )}
-          <Section title="Sketches" href="/art/sketches" total={sketches.total}>
-            <ArtGrid items={sketches.items.slice(0, PREVIEW)} />
-          </Section>
         </div>
       </ArtViewer>
     </main>

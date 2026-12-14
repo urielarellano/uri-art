@@ -256,4 +256,8 @@ create policy "public read" on public.post_artworks for select
 drop policy if exists "admin write" on public.post_artworks;
 create policy "admin write" on public.post_artworks for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
+-- ---------- Series: collection or story ----------
+-- A series is a collection (false) or an ordered story (true).
+alter table public.series add column if not exists is_story boolean not null default false;
+
 notify pgrst, 'reload schema';

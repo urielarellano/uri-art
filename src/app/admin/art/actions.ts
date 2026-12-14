@@ -135,6 +135,7 @@ export async function updateSeries(_prev: ActionState, formData: FormData): Prom
       title,
       slug: slugify(String(formData.get("slug") ?? "") || title),
       description: String(formData.get("description") ?? "").trim() || null,
+      is_story: formData.get("is_story") === "on",
       published: formData.get("published") === "on",
     })
     .eq("id", id);

@@ -21,7 +21,9 @@ export function ArtGrid({ items }: { items: ArtItem[] }) {
   );
 }
 
-export function ArtTile({ item }: { item: ArtItem }) {
+/** `part` is its number in a story. */
+export function ArtTile({ item, part }: { item: ArtItem; part?: number }) {
+  const caption = part ? `${part}. ${item.title || "Untitled"}` : item.title;
   const size = thumbSize(item);
   return (
     <ViewerLink artId={item.id} href={`/art/${item.slug}`} className="group block">
@@ -35,7 +37,7 @@ export function ArtTile({ item }: { item: ArtItem }) {
           className="h-auto w-full bg-neutral-100 transition-opacity group-hover:opacity-85"
         />
       )}
-      {item.title && <p className="mt-1.5 truncate text-sm text-neutral-600">{item.title}</p>}
+      {caption && <p className="mt-1.5 truncate text-sm text-neutral-600">{caption}</p>}
     </ViewerLink>
   );
 }

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { SeriesSummary } from "@/lib/art";
+import { seriesSize } from "@/lib/series";
 import { mediaUrl } from "@/lib/supabase/env";
 
 export function SeriesCards({ series }: { series: SeriesSummary[] }) {
@@ -21,7 +22,7 @@ export function SeriesCards({ series }: { series: SeriesSummary[] }) {
             </div>
             <p className="mt-2 group-hover:underline group-hover:underline-offset-4">{s.title}</p>
             <p className="text-sm text-neutral-500">
-              {s.count} piece{s.count === 1 ? "" : "s"}
+              {s.isStory ? "Story" : "Collection"} · {seriesSize(s.isStory, s.count)}
             </p>
           </Link>
         </li>

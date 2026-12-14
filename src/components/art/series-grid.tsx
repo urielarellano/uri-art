@@ -1,50 +1,57 @@
 import Link from "next/link";
-import { toViewerItems, type SeriesEntry } from "@/lib/art";
+import { toSeriesViewerItems, type SeriesEntry } from "@/lib/art";
 import { mediaUrl } from "@/lib/supabase/env";
 import { ArtTile } from "./art-grid";
 import { ArtViewer } from "./art-viewer";
+import { WritingBadge } from "./writing-badge";
 
 /**
  * Artworks and posts of a series. Rows read left to right (unlike the masonry
  * grid, which fills column by column), because here the order is chosen.
- * Artworks open in the viewer; posts open their own page.
+ *
+ * Collection: artworks open in the viewer, which also shows the posts.
+ * Story: items are numbered and each opens its own page, to go through in order.
+ * Posts always open their own page.
  */
-export function SeriesGrid({ entries }: { entries: SeriesEntry[] }) {
+export function SeriesGrid({ entries, isStory }: { entries: SeriesEntry[]; isStory: boolean }) {
   if (!entries.length) return <p className="text-neutral-500">Nothing here yet.</p>;
-  const art = entries.filter((e) => e.kind === "art");
-  return (
-    <ArtViewer items={toViewerItems(art)}>
-      <ul className="grid grid-cols-2 items-start gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4">
-        {entries.map((entry) => (
+  const grid = (
+    <ul className="grid grid-cols-2 items-start gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4">
+      {entries.map((entry, i) => {
+        const part = isStory ? i + 1 : undefined;
+        return (
           <li key={entry.id} className="min-w-0">
-            {entry.kind === "art" ? <ArtTile item={entry} /> : <PostTile post={entry} />}
+            {entry.kind === "art" ? <ArtTile item={entry} part={part} /> : <PostTile post={entry} part={part} />}
           </li>
-        ))}
-      </ul>
-    </ArtViewer>
+        );
+      })}
+    </ul>
   );
+  // Without a viewer around them, artworks link to their page.
+  return isStory ? grid : <ArtViewer items={toSeriesViewerItems(entries)}>{grid}</ArtViewer>;
 }
 
-function PostTile({ post }: { post: Extract<SeriesEntry, { kind: "post" }> }) {
+function PostTile({ post, part }: { post: Extract<SeriesEntry, { kind: "post" }>; part?: number }) {
+  const title = part ? `${part}. ${post.title}` : post.title;
   return (
     <Link href={`/writing/${post.slug}`} className="group block">
-      {post.thumb_path ? (
-        <img
-          src={mediaUrl(post.thumb_path)}
-          alt=""
-          loading="lazy"
-          className="h-auto w-full bg-neutral-100 transition-opacity group-hover:opacity-85"
-        />
-      ) : (
-        <div className="flex aspect-[4/5] flex-col gap-3 overflow-hidden border border-neutral-200 p-4 group-hover:border-neutral-900">
-          <p className="break-words text-lg leading-snug">{post.title}</p>
-          {post.excerpt && <p className="text-sm text-neutral-600">{post.excerpt}</p>}
-        </div>
-      )}
-      <p className="mt-1.5 truncate text-sm text-neutral-600">
-        {post.thumb_path ? `${post.title} · ` : ""}
-        <span className="text-neutral-400">Writing</span>
-      </p>
+      <div className="relative">
+        {post.thumb_path ? (
+          <img
+            src={mediaUrl(post.thumb_path)}
+            alt=""
+            loading="lazy"
+            className="h-auto min-h-10 w-full bg-neutral-100 object-cover transition-opacity group-hover:opacity-85"
+          />
+        ) : (
+          <div className="flex aspect-[4/5] flex-col gap-3 overflow-hidden border border-neutral-200 p-4 pt-12 group-hover:border-neutral-900">
+            <p className="break-words text-lg leading-snug">{title}</p>
+            {post.excerpt && <p className="text-sm text-neutral-600">{post.excerpt}</p>}
+          </div>
+        )}
+        <WritingBadge className="absolute left-2 top-2" />
+      </div>
+      {post.thumb_path && <p className="mt-1.5 truncate text-sm text-neutral-600">{title}</p>}
     </Link>
   );
 }

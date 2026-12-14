@@ -2,7 +2,7 @@ import { SaveForm } from "@/components/admin/save-form";
 import { updateSeries } from "../../art/actions";
 
 type Props = {
-  series: { id: string; title: string; slug: string; description: string | null; published: boolean };
+  series: { id: string; title: string; slug: string; description: string | null; is_story: boolean; published: boolean };
 };
 
 export function SeriesForm({ series }: Props) {
@@ -21,6 +21,10 @@ export function SeriesForm({ series }: Props) {
         URL name
         <input name="slug" defaultValue={series.slug} className="field" />
         <span className="text-xs text-neutral-500">The series lives at /art/series/{series.slug}</span>
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" name="is_story" defaultChecked={series.is_story} />
+        Ordered story (unchecked is a collection)
       </label>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="published" defaultChecked={series.published} />
