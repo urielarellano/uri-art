@@ -6,6 +6,8 @@ import { CATEGORY_LABEL, CATEGORY_PATH } from "@/components/art/category-page";
 import { BackToSection } from "@/components/art/section-memory";
 import { ArtViewer, ViewerLink } from "@/components/art/art-viewer";
 import { NewerOlderBar, SeriesCard } from "@/components/art/series-place";
+import { Reactions } from "@/components/reactions";
+import { getReactionEmojis } from "@/lib/reactions";
 import { UnlessFromSeries } from "@/components/from-series";
 import {
   formatArtDate,
@@ -57,7 +59,8 @@ async function Content({ params }: { params: PageProps<"/art/[slug]">["params"] 
   if (slug !== slug.toLowerCase()) permanentRedirect(`/art/${slug.toLowerCase()}`);
   const art = await getArtworkBySlug(slug);
   if (!art) notFound();
-  const [place, neighbors] = await Promise.all([getSeriesPlace(art), getNeighbors(art)]);
+  const [place, neighbors, emojis] = await Promise.all([getSeriesPlace(art), getNeighbors(art), getReactionEmojis()]);
+  const afterReactions = emojis.length ? "mt-8" : "mt-16";
   const viewerItems = await viewerItemsFor(art, place);
 
   return (
@@ -102,10 +105,16 @@ async function Content({ params }: { params: PageProps<"/art/[slug]">["params"] 
         </figcaption>
       </figure>
 
+      {emojis.length > 0 && (
+        <div className="mx-auto mt-12 max-w-2xl">
+          <Reactions kind="art" itemId={art.id} emojis={emojis} />
+        </div>
+      )}
+
       {/* Like writing: the series card always; Newer/Older too, unless it was opened from the series. */}
       {place ? (
         <>
-          <SeriesCard place={place} />
+          <SeriesCard place={place} className={afterReactions} />
           {/* Before the URL is known (first load of a prerendered page), Newer/Older shows. */}
           <Suspense fallback={<NewerOlder {...neighbors} className="mt-8" />}>
             <UnlessFromSeries>
@@ -114,7 +123,7 @@ async function Content({ params }: { params: PageProps<"/art/[slug]">["params"] 
           </Suspense>
         </>
       ) : (
-        <NewerOlder {...neighbors} className="mt-16" />
+        <NewerOlder {...neighbors} className={afterReactions} />
       )}
       <div className="mx-auto mt-12 max-w-2xl">
         <Link href="/art" className="text-sm text-neutral-500 hover:text-neutral-900">← All art</Link>

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArtPost } from "@/components/art-post";
 import { NewerOlderBar, SeriesCard } from "@/components/art/series-place";
+import { Reactions } from "@/components/reactions";
+import { getReactionEmojis } from "@/lib/reactions";
 import { PostBody } from "@/components/post-body";
 import { PostImage } from "@/components/post-image";
 import { UnlessFromSeries } from "@/components/from-series";
@@ -48,7 +50,8 @@ async function Content({ params }: { params: PageProps<"/writing/[slug]">["param
   const { slug } = await params;
   const post = await getPostBySlug(slug);
   if (!post) notFound();
-  const [place, neighbors] = await Promise.all([getSeriesPlace(post), getPostNeighbors(post)]);
+  const [place, neighbors, emojis] = await Promise.all([getSeriesPlace(post), getPostNeighbors(post), getReactionEmojis()]);
+  const afterReactions = emojis.length ? "mt-8" : "mt-16";
 
   const heading = (
     <>
@@ -65,9 +68,14 @@ async function Content({ params }: { params: PageProps<"/writing/[slug]">["param
   // series: then the card is the way forward.
   const footer = (
     <>
+      {emojis.length > 0 && (
+        <div className="mt-16">
+          <Reactions kind="post" itemId={post.id} emojis={emojis} />
+        </div>
+      )}
       {place ? (
         <>
-          <SeriesCard place={place} />
+          <SeriesCard place={place} className={afterReactions} />
           {/* Before the URL is known (first load of a prerendered page), Newer/Older shows. */}
           <Suspense fallback={<WritingSteps {...neighbors} className="mt-8" />}>
             <UnlessFromSeries>
@@ -76,7 +84,7 @@ async function Content({ params }: { params: PageProps<"/writing/[slug]">["param
           </Suspense>
         </>
       ) : (
-        <WritingSteps {...neighbors} className="mt-16" />
+        <WritingSteps {...neighbors} className={afterReactions} />
       )}
       <div className="mx-auto mt-12 max-w-2xl">
         <Link href="/writing" className="text-sm text-neutral-500 hover:text-neutral-900">← All writing</Link>

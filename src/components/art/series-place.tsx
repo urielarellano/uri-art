@@ -7,11 +7,11 @@ import { mediaUrl } from "@/lib/supabase/env";
  * The series an artwork or writing is in, at the bottom of its page: the top
  * opens the series, the bottom goes to its previous or next item.
  */
-export function SeriesCard({ place: { series, index } }: { place: SeriesPlace }) {
+export function SeriesCard({ place: { series, index }, className = "mt-16" }: { place: SeriesPlace; className?: string }) {
   const previous = series.entries[index - 1];
   const next = series.entries[index + 1];
   return (
-    <section aria-label={`Series: ${series.title}`} className="mx-auto mt-16 max-w-2xl border border-neutral-200 text-sm">
+    <section aria-label={`Series: ${series.title}`} className={`mx-auto max-w-2xl border border-neutral-200 text-sm ${className}`}>
       <Link href={`/art/series/${series.slug}`} className="group flex items-center gap-4 p-3 hover:bg-neutral-50">
         {series.coverPath && (
           <img src={mediaUrl(series.coverPath)} alt="" loading="lazy" className="h-14 w-14 shrink-0 bg-neutral-100 object-cover" />

@@ -8,7 +8,9 @@ Status: v1 features built. Site name: **Uri**.
 - Posts written in the admin mix text (normal and bold) with artworks. They save by themselves to a private draft with a history; publishing copies the draft to the site and clears the history. The viewer goes through just that post's art. To allow more formatting: `post-editor.tsx`, `lib/post-doc.ts`, `components/art-post.tsx`.
 - A series is a **collection** (art opens in the viewer, where writings show as a card) or an **ordered story** (numbered parts, "Start reading", each part opens its own page). Every art and writing page in a series ends with a "Part of the series" card (top opens the series, bottom has Previous/Next through it). Below it is Newer/Older (art: same category; writing: all writing), except when the page was opened from the series (links carry `?from=series`). Pages not in a series just have Newer/Older. /writing has a Series tab listing the series with writing in them (they open the series pages under /art for now). A new post or Google Doc import can be put in a series, or a new one (made as an ordered story), and each post's admin page has a Series field that saves right away.
 - Dark mode: sun/moon button in the site header (after About) and the admin header (before Log out). Follows the device until clicked, then remembers the choice in localStorage and in a 400-day cookie set by `/api/theme` (renewed monthly; survives Safari clearing script storage). Light mode is warm off-white `#faf9f6`. Both palettes live at the top of `globals.css` (`:root` and `html.dark`); the art viewer looks the same in both modes.
-- Then: put it online (GitHub + Vercel), then the "Later" list.
+- Emoji reactions: a grey outline face at the bottom of every art and writing page (not in the viewer), above the series card. Hover or click opens a row: the emojis to pick before reacting; after, the picked emojis with counts and yours marked (click it to take it back). One per visitor: a random id in localStorage plus a 400-day cookie from `/api/visitor`. The browser calls the Supabase functions `reaction_counts` / `set_reaction` directly, which check the emoji and the piece and limit spam (20 changes an hour per visitor, 60 per network address, stored only as a hash). The emojis are set in admin Home (up to 10; empty turns reactions off). SQL: `supabase/add-site-settings.sql`.
+- Admin Home: sections that open and close and remember it (localStorage): "Home page sections" (turn Current thing, Recent art, Recent writing on/off and reorder by dragging or arrows; stored in `site_settings.home_sections`, new sections are added in `lib/home-sections.ts`), "Current thing" (its post link uses the same picker as series), "Reactions".
+- Online on Vercel (`*.vercel.app`). Next: a custom domain, then the "Next up" list.
 
 ## Writing: planned additions
 - **Thumbnail per post (done):** upload an image per post in the admin. Shows next to each post in the writing list, and first thing on the post page (above the title), for every post. On post pages and art pages, pictures are at most as wide as the text (Google Doc images keep the size set in the doc).
@@ -83,6 +85,24 @@ Free projects pause after about a week with no database activity (you get warnin
 - Favicon / tab icon
 - Link preview images (Open Graph) for the home page and section pages. Piece and post pages already use their own image.
 
+## Next up (decided, in rough order)
+- **Scheduled publishing:** pick a date and time for a post (and maybe art) to go live.
+- **"Now" log:** keep past "current thing" entries as a small dated journal instead of replacing them.
+- **"Surprise me" button:** opens a random artwork or writing.
+- **Daily highlight on the home page:** a random artwork or writing, changing once a day. Toggle on/off in admin Home, and choose whether it sits above or below the "current thing".
+- **Timelapse:** a "View timelapse" button on an artwork that opens a video in a modal.
+
+## Email list (planned, needs the custom domain first)
+Subscribers get everything or unsubscribe; no per-type choices.
+- Sign-up confirms by email (double opt-in); every email has an unsubscribe link (legally required).
+- **Weekly update:** one automated email a week summing up what was published that week. Not sent if nothing was published and nothing was added by hand. In the admin I can see the upcoming update, add my own writing to it and edit what's in it before it goes out.
+- **My own emails:** write an email in the admin with text, links, artworks from the site or uploaded images; send now or schedule it.
+- **Footer text:** one "end of email" note I can edit, added to every email.
+- Admin: subscriber count, preview before sending. Likely service: Resend (free tier ~3,000 emails a month), sending from the custom domain.
+
+## Not for years
+- Prints and commissions (maybe in about 4 years).
+
 ## Later
 - Email notification when a contact message arrives (needs an email service such as Resend; messages are already saved in the admin inbox)
 - Stronger spam protection for the contact box if needed (e.g. Cloudflare Turnstile); right now it uses a hidden field and a minimum time on the page
@@ -90,6 +110,5 @@ Free projects pause after about a week with no database activity (you get warnin
 - Comments
 - Process/WIP images on finished pieces
 - Video section (YouTube embeds)
-- RSS or email updates for new writing
-- Custom domain
+- RSS feed
 - Stronger visual personality

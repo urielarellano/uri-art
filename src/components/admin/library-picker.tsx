@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { filterLibrary, monthOf, NO_FILTER, type LibraryFilter, type LibraryItem } from "@/lib/library";
+import { filterLibrary, monthOf, NO_FILTER, type LibraryFilter, type PickItem } from "@/lib/library";
 import { mediaUrl } from "@/lib/supabase/env";
 
-type Props<T extends LibraryItem> = {
+type Props<T extends PickItem> = {
   title: string;
   items: T[];
   /** Pick just one; clicking it picks it right away. */
@@ -20,7 +20,7 @@ type Props<T extends LibraryItem> = {
 };
 
 /** Window to pick art and posts, with search and filters. Keeps the order they're clicked in. */
-export function LibraryPicker<T extends LibraryItem>(props: Props<T>) {
+export function LibraryPicker<T extends PickItem>(props: Props<T>) {
   const { title, items, single, action = "Add", note, refresh, onPick, onClose } = props;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [filter, setFilter] = useState<LibraryFilter>(NO_FILTER);
@@ -47,6 +47,7 @@ export function LibraryPicker<T extends LibraryItem>(props: Props<T>) {
   // Only offer filters that can match something.
   const hasPosts = items.some((i) => i.kind === "post");
   const hasArt = items.some((i) => i.kind === "art");
+  const hasSeries = items.some((i) => i.kind === "series");
   const seriesNames = [...new Set(items.flatMap((i) => i.series ?? []))].sort((a, b) => a.localeCompare(b));
   const months = [...new Set(items.map(monthOf))].sort().reverse();
 
@@ -61,7 +62,8 @@ export function LibraryPicker<T extends LibraryItem>(props: Props<T>) {
       onClose={() => !dialogRef.current?.open && onClose()}
       onClick={(e) => e.target === e.currentTarget && onClose()}
       aria-label={title}
-      className="m-auto w-[min(48rem,calc(100vw-2rem))] rounded p-0 backdrop:bg-black/50"
+      // The site's own colors and an outline, so it stands out from the page in dark mode too.
+      className="m-auto w-[min(48rem,calc(100vw-2rem))] rounded border border-neutral-300 bg-white p-0 text-neutral-900 shadow-xl backdrop:bg-black/50"
     >
       <div className="flex h-[85dvh] flex-col gap-4 p-5">
         <div className="flex items-center justify-between gap-4">
@@ -88,11 +90,12 @@ export function LibraryPicker<T extends LibraryItem>(props: Props<T>) {
             aria-label="Type"
             className="field min-w-0"
           >
-            <option value="all">{hasPosts ? "Art and writing" : "All art"}</option>
-            {hasPosts && hasArt && <option value="art">All art</option>}
+            <option value="all">{hasSeries ? "Everything" : hasPosts ? "Art and writing" : "All art"}</option>
+            {hasArt && (hasPosts || hasSeries) && <option value="art">All art</option>}
             {hasArt && <option value="finished">Finished pieces</option>}
             {hasArt && <option value="sketch">Sketches</option>}
             {hasPosts && <option value="post">Writing</option>}
+            {hasSeries && <option value="series">Series</option>}
           </select>
           <select
             value={filter.series}
@@ -154,9 +157,9 @@ export function LibraryPicker<T extends LibraryItem>(props: Props<T>) {
   );
 }
 
-function Tile({ item, order, onClick }: { item: LibraryItem; order: number; onClick: () => void }) {
+function Tile({ item, order, onClick }: { item: PickItem; order: number; onClick: () => void }) {
   const title = item.title || "Untitled";
-  const type = item.kind === "post" ? "Writing" : item.category === "sketch" ? "Sketch" : "Finished";
+  const type = item.kind === "post" ? "Writing" : item.kind === "series" ? "Series" : item.category === "sketch" ? "Sketch" : "Finished";
   return (
     <button type="button" aria-pressed={order > 0} onClick={onClick} className="w-full text-left">
       <span

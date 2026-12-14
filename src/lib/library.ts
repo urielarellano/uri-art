@@ -1,17 +1,20 @@
-/** A piece of art or a post, as shown in the admin's picker window. */
-export type LibraryItem = {
-  kind: "art" | "post";
+/** Something in the admin's picker window: a piece of art, a post, or (where a picker offers them) a series. */
+export type PickItem = {
+  kind: "art" | "post" | "series";
   id: string;
   title: string;
   thumb_path: string | null;
   published: boolean;
-  /** Null for posts. */
+  /** Null for posts and series. */
   category: "finished" | "sketch" | null;
-  /** Name of the series it's in. */
+  /** Name of the series it's in (null for a series itself). */
   series: string | null;
   /** Art: date made, or uploaded if that's not set. Posts: date published, or started. */
   date: string;
 };
+
+/** A piece of art or a post: what most pickers offer. */
+export type LibraryItem = PickItem & { kind: "art" | "post" };
 
 type Row = {
   id: string;
@@ -42,7 +45,7 @@ export function toLibraryItem(kind: LibraryItem["kind"], row: Row): LibraryItem 
 
 export type LibraryFilter = {
   search: string;
-  type: "all" | "art" | "finished" | "sketch" | "post";
+  type: "all" | "art" | "finished" | "sketch" | "post" | "series";
   /** "" for any, "none" for not in a series, otherwise "in:" plus the name. */
   series: string;
   /** "" for any, otherwise e.g. "2026-12". */
@@ -51,9 +54,9 @@ export type LibraryFilter = {
 
 export const NO_FILTER: LibraryFilter = { search: "", type: "all", series: "", month: "" };
 
-export const monthOf = (item: LibraryItem) => item.date.slice(0, 7);
+export const monthOf = (item: PickItem) => item.date.slice(0, 7);
 
-export function filterLibrary<T extends LibraryItem>(items: T[], { search, type, series, month }: LibraryFilter): T[] {
+export function filterLibrary<T extends PickItem>(items: T[], { search, type, series, month }: LibraryFilter): T[] {
   const query = search.trim().toLowerCase();
   return items.filter(
     (item) =>
@@ -62,4 +65,18 @@ export function filterLibrary<T extends LibraryItem>(items: T[], { search, type,
       (!series || (series === "none" ? !item.series : series === `in:${item.series}`)) &&
       (!month || monthOf(item) === month),
   );
+}
+
+/** A series as a picker item. Its picture is the chosen cover, if any. */
+export function seriesToPickItem(row: { id: string; title: string; cover_path: string | null; published: boolean; created_at: string }): PickItem {
+  return {
+    kind: "series",
+    id: row.id,
+    title: row.title,
+    thumb_path: row.cover_path,
+    published: row.published,
+    category: null,
+    series: null,
+    date: row.created_at,
+  };
 }
