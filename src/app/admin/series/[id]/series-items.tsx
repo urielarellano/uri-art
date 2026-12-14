@@ -123,7 +123,7 @@ export function SeriesItems({ seriesId, isStory, items: saved }: { seriesId: str
                   onClick={() => {
                     const pinned = !item.series_pinned;
                     const next = items.map((it) => (it.id === item.id ? { ...it, series_pinned: pinned } : it));
-                    apply(inSeriesOrder(next, isStory), () => setSeriesPinned(ref, pinned));
+                    apply(inSeriesOrder(next, isStory), () => setSeriesPinned(seriesId, ref, pinned));
                   }}
                   className="btn-secondary w-16"
                 >
@@ -133,7 +133,7 @@ export function SeriesItems({ seriesId, isStory, items: saved }: { seriesId: str
                   type="button"
                   aria-label={`Remove ${title} from this series`}
                   title="Remove from this series (it isn't deleted)"
-                  onClick={() => apply(items.filter((it) => it.id !== item.id), () => removeFromSeries(ref))}
+                  onClick={() => apply(items.filter((it) => it.id !== item.id), () => removeFromSeries(seriesId, ref))}
                   className="text-neutral-500 hover:text-red-700"
                 >
                   Remove

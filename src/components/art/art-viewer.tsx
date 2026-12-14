@@ -25,6 +25,8 @@ export type ViewerPost = {
   slug: string;
   excerpt: string | null;
   thumb_path: string | null;
+  /** The series it's shown in (only series have posts here), for its page's link. */
+  inSeries?: string;
 };
 
 export type ViewerArt = {
@@ -41,13 +43,15 @@ export type ViewerArt = {
   description: string | null;
   descriptionCut: boolean;
   date: string;
-  series: { title: string; slug: string } | null;
+  /** Its series, the one it joined first first. */
+  series: { title: string; slug: string }[];
   posts: { title: string; slug: string }[];
-  /** Shown as part of its series, so its page is opened from the series. */
-  inSeries?: boolean;
+  /** Shown as part of this series (slug), so its page is opened from it. */
+  inSeries?: string;
 };
 
-const artHref = (item: ViewerArt) => (item.inSeries ? artInSeriesHref(item.slug) : `/art/${item.slug}`);
+const artHref = (item: ViewerArt) => (item.inSeries ? artInSeriesHref(item.slug, item.inSeries) : `/art/${item.slug}`);
+const postHref = (post: ViewerPost) => (post.inSeries ? postInSeriesHref(post.slug, post.inSeries) : `/writing/${post.slug}`);
 
 /** Opens the viewer at a piece. Returns false if the piece isn't in the list. */
 type OpenViewer = (id: string) => boolean;
@@ -162,7 +166,7 @@ function ViewerDialog({ items, start, onClose }: { items: ViewerItem[]; start: n
   /** Writings can't be enlarged, so the controls always show with them. */
   const showControls = showInfo || isPost;
   const many = items.length > 1;
-  const hasDetails = !isPost && Boolean(item.description || item.date || item.series || item.posts.length);
+  const hasDetails = !isPost && Boolean(item.description || item.date || item.series.length || item.posts.length);
   const detailsOpen = showDetails && showInfo && hasDetails;
   const closeDetails = () => {
     setShowDetails(false);
@@ -246,7 +250,7 @@ function ViewerDialog({ items, start, onClose }: { items: ViewerItem[]; start: n
             Details
           </button>
           {(isPost || item.hasPage) && (
-            <Link href={isPost ? postInSeriesHref(item.slug) : artHref(item)} onClick={close} className={BUTTON}>
+            <Link href={isPost ? postHref(item) : artHref(item)} onClick={close} className={BUTTON}>
               View page
             </Link>
           )}
@@ -297,7 +301,7 @@ function ViewerDialog({ items, start, onClose }: { items: ViewerItem[]; start: n
 function PostCard({ post, focusable, onLeave }: { post: ViewerPost; focusable: boolean; onLeave: () => void }) {
   return (
     <Link
-      href={postInSeriesHref(post.slug)}
+      href={postHref(post)}
       onClick={onLeave}
       tabIndex={focusable ? 0 : -1}
       draggable={false}
@@ -336,14 +340,7 @@ function Details({ item, onClose, onLeave }: { item: ViewerArt; onClose: () => v
         </button>
       </div>
       {item.date && <p className="text-neutral-300">{item.date}</p>}
-      {item.series && (
-        <p className="text-neutral-300">
-          Part of{" "}
-          <Link href={`/art/series/${item.series.slug}`} onClick={onLeave} className="text-white underline underline-offset-4">
-            {item.series.title}
-          </Link>
-        </p>
-      )}
+      {item.series.length > 0 && <SeriesLine series={item.series} onLeave={onLeave} />}
       {item.posts.length > 0 && (
         <p className="text-neutral-300">
           In{" "}
@@ -386,4 +383,43 @@ function fitToScreen({ image_width: w, image_height: h }: ViewerArt, fill: boole
   if (!w || !h) return { maxWidth, maxHeight };
   const fit = `${maxWidth}, ${maxHeight} * ${w / h}`;
   return { width: fill ? `min(${fit})` : `min(${w}px, ${fit})`, maxWidth: "none", aspectRatio: `${w} / ${h}` };
+}
+
+/**
+ * "Part of The story + 2 more": its first series on one line (cut with "…" if
+ * long); "+ 2 more" shows the rest.
+ */
+function SeriesLine({ series, onLeave }: { series: ViewerArt["series"]; onLeave: () => void }) {
+  const [all, setAll] = useState(false);
+  const link = (s: ViewerArt["series"][number]) => (
+    <Link key={s.slug} href={`/art/series/${s.slug}`} onClick={onLeave} className="min-w-0 truncate text-white underline underline-offset-4">
+      {s.title}
+    </Link>
+  );
+  if (all) {
+    return (
+      <p className="text-neutral-300">
+        Part of{" "}
+        {series.map((s, i) => (
+          <span key={s.slug}>
+            {i > 0 && ", "}
+            <Link href={`/art/series/${s.slug}`} onClick={onLeave} className="text-white underline underline-offset-4">
+              {s.title}
+            </Link>
+          </span>
+        ))}
+      </p>
+    );
+  }
+  return (
+    <p className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap text-neutral-300">
+      <span className="shrink-0">Part of</span>
+      {link(series[0])}
+      {series.length > 1 && (
+        <button type="button" onClick={() => setAll(true)} className="shrink-0 cursor-pointer hover:text-white">
+          + {series.length - 1} more
+        </button>
+      )}
+    </p>
+  );
 }

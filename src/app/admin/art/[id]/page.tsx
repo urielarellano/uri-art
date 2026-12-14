@@ -2,7 +2,9 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
-import { toViewerItems, type ArtItem } from "@/lib/art";
+import { seriesOf, toViewerItems } from "@/lib/art";
+import { ITEM_SERIES, seriesOfAdmin } from "@/lib/series-admin";
+import { SeriesMembership } from "@/components/admin/series-membership";
 import { mediaUrl } from "@/lib/supabase/env";
 import { ArtViewer, ViewerLink } from "@/components/art/art-viewer";
 import { ArtworkForm } from "./artwork-form";
@@ -23,15 +25,20 @@ async function ArtEditor({ params }: { params: Promise<{ id: string }> }) {
   const [{ data: art }, { data: series }] = await Promise.all([
     supabase
       .from("artworks")
-      .select("id, title, slug, description, category, series_id, made_on, published, image_path, image_width, image_height, series(title, slug, published), posts(title, slug, published)")
+      .select(`id, title, slug, description, category, made_on, published, image_path, image_width, image_height, ${ITEM_SERIES}, posts(title, slug, published)`)
       .eq("id", id)
       .maybeSingle(),
     supabase.from("series").select("id, title").order("title"),
   ]);
   if (!art) notFound();
-  // The client's types guess a list here, but a piece has at most one series.
-  const artSeries = art.series as unknown as ArtItem["series"];
-  const viewerItems = toViewerItems([{ ...art, series: artSeries }]).map((v) => ({ ...v, hasPage: art.published }));
+  const memberOf = seriesOfAdmin(art.series_items);
+  const viewerItems = toViewerItems([
+    {
+      ...art,
+      series: seriesOf(art.series_items),
+      posts: (art.posts as { title: string; slug: string; published: boolean }[]).filter((p) => p.published),
+    },
+  ]).map((v) => ({ ...v, hasPage: art.published }));
 
   return (
     <div className="flex flex-col gap-8">
@@ -61,7 +68,8 @@ async function ArtEditor({ params }: { params: Promise<{ id: string }> }) {
           />
         </ViewerLink>
       </ArtViewer>
-      <ArtworkForm art={art} series={series ?? []} />
+      <SeriesMembership item={{ kind: "art", id: art.id }} current={memberOf} series={series ?? []} />
+      <ArtworkForm art={art} />
     </div>
   );
 }

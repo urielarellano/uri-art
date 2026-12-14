@@ -8,14 +8,12 @@ type Props = {
     slug: string;
     description: string | null;
     category: string;
-    series_id: string | null;
     made_on: string | null;
     published: boolean;
   };
-  series: { id: string; title: string }[];
 };
 
-export function ArtworkForm({ art, series }: Props) {
+export function ArtworkForm({ art }: Props) {
   return (
     <SaveForm action={updateArtwork}>
       <input type="hidden" name="id" value={art.id} />
@@ -33,17 +31,6 @@ export function ArtworkForm({ art, series }: Props) {
           Sketch
         </label>
       </div>
-      <label className="flex flex-col gap-1 text-sm">
-        Series
-        <select name="series_id" defaultValue={art.series_id ?? ""} className="field">
-          <option value="">None</option>
-          {series.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.title}
-            </option>
-          ))}
-        </select>
-      </label>
       <label className="flex flex-col gap-1 text-sm">
         Description (optional)
         <textarea name="description" defaultValue={art.description ?? ""} rows={4} className="field" />

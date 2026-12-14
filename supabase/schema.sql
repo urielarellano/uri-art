@@ -408,3 +408,191 @@ drop trigger if exists delete_reactions on public.artworks;
 create trigger delete_reactions after delete on public.artworks for each row execute function public.delete_reactions_of('art');
 drop trigger if exists delete_reactions on public.posts;
 create trigger delete_reactions after delete on public.posts for each row execute function public.delete_reactions_of('post');
+
+-- ---------- The "Now" log (also in add-now-log.sql) ----------
+create table if not exists public.now_entries (
+  id uuid primary key default gen_random_uuid(),
+  title text not null default '',
+  body text not null default '',
+  -- Shares the current thing's picture file at the time it was saved.
+  image_path text,
+  image_width int,
+  image_height int,
+  -- What it linked to (only one is set), and the link's own text if any.
+  post_id uuid references public.posts on delete set null,
+  artwork_id uuid references public.artworks on delete set null,
+  series_id uuid references public.series on delete set null,
+  link_label text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists now_entries_created on public.now_entries (created_at desc);
+
+alter table public.now_entries enable row level security;
+grant select on public.now_entries to anon, authenticated;
+grant insert, update, delete on public.now_entries to authenticated;
+drop policy if exists "public read" on public.now_entries;
+create policy "public read" on public.now_entries for select using (true);
+drop policy if exists "admin write" on public.now_entries;
+create policy "admin write" on public.now_entries for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- ---------- Scheduled publishing (also in add-scheduled-publishing.sql) ----------
+-- Visitors can't read it until then, so it appears by itself at that time: in lists,
+-- on its page, in series, in links from the home page and in the daily highlight.
+
+-- Posts: visitors only see published posts whose time has come.
+drop policy if exists "public read" on public.posts;
+create policy "public read" on public.posts for select
+  using ((published and (published_at is null or published_at <= now())) or public.is_admin());
+
+-- Which artworks are in which post: the same rule.
+drop policy if exists "public read" on public.post_artworks;
+create policy "public read" on public.post_artworks for select
+  using (public.is_admin() or exists (
+    select 1 from public.posts p
+    where p.id = post_id and p.published and (p.published_at is null or p.published_at <= now())
+  ));
+
+-- When the next scheduled post goes live (null if none), so the site knows when to
+-- refresh its saved pages. Only the time is shared, nothing about the post.
+create or replace function public.next_scheduled_post()
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select min(published_at) from public.posts where published and published_at > now();
+$$;
+revoke all on function public.next_scheduled_post() from public;
+grant execute on function public.next_scheduled_post() to anon, authenticated;
+
+-- Reactions: no reacting to a post before it's live.
+create or replace function public.set_reaction(p_kind text, p_item uuid, p_visitor uuid, p_emoji text)
+returns table (emoji text, count bigint, mine boolean)
+language plpgsql
+security definer
+set search_path = public
+as $$
+#variable_conflict use_column
+declare
+  headers json := coalesce(nullif(current_setting('request.headers', true), ''), '{}')::json;
+  ip text := coalesce(nullif(split_part(headers ->> 'x-forwarded-for', ',', 1), ''), headers ->> 'cf-connecting-ip');
+  ip_key text := case when ip is null then null else encode(extensions.digest(trim(ip), 'sha256'), 'hex') end;
+begin
+  if p_kind not in ('art', 'post') or p_visitor is null then
+    raise exception 'Bad reaction';
+  end if;
+  if p_emoji is not null and not exists (
+    select 1 from public.site_settings s where s.id = 1 and p_emoji = any (s.reaction_emojis)
+  ) then
+    raise exception 'That emoji isn''t offered';
+  end if;
+  if p_kind = 'art' and not exists (select 1 from public.artworks where id = p_item and published) then
+    raise exception 'Not found';
+  end if;
+  if p_kind = 'post' and not exists (
+    select 1 from public.posts where id = p_item and published and (published_at is null or published_at <= now())
+  ) then
+    raise exception 'Not found';
+  end if;
+
+  delete from public.reaction_events where at < now() - interval '1 day';
+  if (select count(*) from public.reaction_events where visitor = p_visitor and at > now() - interval '1 hour') >= 20
+     or (ip_key is not null and (select count(*) from public.reaction_events where ip_hash = ip_key and at > now() - interval '1 hour') >= 60) then
+    raise exception 'Too many reactions for now. Try again later.';
+  end if;
+  insert into public.reaction_events (visitor, ip_hash) values (p_visitor, ip_key);
+
+  if p_emoji is null then
+    delete from public.reactions where item_kind = p_kind and item_id = p_item and visitor = p_visitor;
+  else
+    insert into public.reactions (item_kind, item_id, visitor, emoji)
+    values (p_kind, p_item, p_visitor, p_emoji)
+    on conflict (item_kind, item_id, visitor) do update set emoji = excluded.emoji, created_at = now();
+  end if;
+
+  return query select * from public.reaction_counts(p_kind, p_item, p_visitor);
+end;
+$$;
+
+-- ---------- Pieces in more than one series (also in add-multiple-series.sql) ----------
+create table if not exists public.series_items (
+  id uuid primary key default gen_random_uuid(),
+  series_id uuid not null references public.series on delete cascade,
+  artwork_id uuid references public.artworks on delete cascade,
+  post_id uuid references public.posts on delete cascade,
+  -- Place in the series (null: just added) and whether it's pinned to the top.
+  position int,
+  pinned boolean not null default false,
+  -- When it joined this series: its page shows the earliest series first.
+  added_at timestamptz not null default now(),
+  constraint series_items_one_item check ((artwork_id is null) <> (post_id is null)),
+  constraint series_items_artwork_once unique (series_id, artwork_id),
+  constraint series_items_post_once unique (series_id, post_id)
+);
+create index if not exists series_items_artwork on public.series_items (artwork_id);
+create index if not exists series_items_post on public.series_items (post_id);
+
+-- Copy what's there now.
+insert into public.series_items (series_id, artwork_id, position, pinned, added_at)
+  select series_id, id, series_position, series_pinned, created_at from public.artworks where series_id is not null
+  on conflict do nothing;
+insert into public.series_items (series_id, post_id, position, pinned, added_at)
+  select series_id, id, series_position, series_pinned, created_at from public.posts where series_id is not null
+  on conflict do nothing;
+
+alter table public.series_items enable row level security;
+grant select on public.series_items to anon, authenticated;
+grant insert, update, delete on public.series_items to authenticated;
+-- Visitors see which pieces are in published series. (The pieces themselves still
+-- follow their own rules: drafts and scheduled posts stay hidden.)
+drop policy if exists "public read" on public.series_items;
+create policy "public read" on public.series_items for select
+  using (public.is_admin() or exists (select 1 from public.series s where s.id = series_id and s.published));
+drop policy if exists "admin write" on public.series_items;
+create policy "admin write" on public.series_items for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+-- Saves the whole order of a series in one go. (Also updates the old columns,
+-- for as long as they exist.)
+create or replace function public.set_series_order(target_series uuid, item_ids uuid[])
+returns void
+language sql security invoker
+set search_path = ''
+as $$
+  update public.series_items i set position = o.n
+    from unnest(item_ids) with ordinality as o(id, n)
+    where i.series_id = target_series and coalesce(i.artwork_id, i.post_id) = o.id;
+  update public.artworks a set series_position = o.n
+    from unnest(item_ids) with ordinality as o(id, n)
+    where a.id = o.id and a.series_id = target_series;
+  update public.posts p set series_position = o.n
+    from unnest(item_ids) with ordinality as o(id, n)
+    where p.id = o.id and p.series_id = target_series;
+$$;
+revoke execute on function public.set_series_order(uuid, uuid[]) from public, anon;
+grant execute on function public.set_series_order(uuid, uuid[]) to authenticated;
+
+notify pgrst, 'reload schema';
+
+
+-- ---------- Old one-series columns removed (also in drop-old-series-columns.sql) ----------
+create or replace function public.set_series_order(target_series uuid, item_ids uuid[])
+returns void
+language sql security invoker
+set search_path = ''
+as $$
+  update public.series_items i set position = o.n
+    from unnest(item_ids) with ordinality as o(id, n)
+    where i.series_id = target_series and coalesce(i.artwork_id, i.post_id) = o.id;
+$$;
+
+alter table public.artworks drop column if exists series_id;
+alter table public.artworks drop column if exists series_position;
+alter table public.artworks drop column if exists series_pinned;
+alter table public.posts drop column if exists series_id;
+alter table public.posts drop column if exists series_position;
+alter table public.posts drop column if exists series_pinned;
+
+notify pgrst, 'reload schema';
+

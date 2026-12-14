@@ -42,22 +42,42 @@ async function uniqueSeriesSlug(supabase: SupabaseClient, base: string): Promise
   for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
 }
 
+export type ItemKind = "art" | "post";
+
+/** The series_items column that points at this kind of item. */
+export const itemColumn = (kind: ItemKind) => (kind === "post" ? "post_id" : "artwork_id");
+
 /**
- * Put an existing artwork or post into a series. Its place and pin belong to
- * its old series, so they're reset when the series changes.
+ * Put artworks or posts into a series (they stay in any others). Ones already in
+ * it keep their place. New ones start without a place: first in a collection,
+ * last in a story (see lib/series.ts).
  */
-export async function moveToSeries(
+export async function joinSeries(
   supabase: SupabaseClient,
-  table: "artworks" | "posts",
-  id: string,
   seriesId: string,
+  kind: ItemKind,
+  ids: string[],
 ): Promise<{ error?: string }> {
-  const { data: current, error: readError } = await supabase.from(table).select("series_id").eq("id", id).single();
-  if (readError) return { error: readError.message };
-  if (current.series_id === seriesId) return {};
+  if (!ids.length) return {};
+  const column = itemColumn(kind);
   const { error } = await supabase
-    .from(table)
-    .update({ series_id: seriesId, series_position: null, series_pinned: false })
-    .eq("id", id);
+    .from("series_items")
+    .upsert(
+      ids.map((id) => ({ series_id: seriesId, [column]: id })),
+      { onConflict: `series_id,${column}`, ignoreDuplicates: true },
+    );
   return error ? { error: error.message } : {};
+}
+
+/** Select with an artwork or post in the admin: its series (hidden ones too), with when it joined each. */
+export const ITEM_SERIES = "series_items(added_at, series(id, title, slug, published))";
+
+/** Its series from ITEM_SERIES, the one it joined first first. */
+export function seriesOfAdmin(rows: unknown): { id: string; title: string }[] {
+  return [...((rows ?? []) as { added_at: string; series: unknown }[])]
+    .sort((a, b) => a.added_at.localeCompare(b.added_at))
+    .flatMap((row) => {
+      const series = (Array.isArray(row.series) ? row.series[0] : row.series) as { id: string; title: string } | null;
+      return series ? [{ id: series.id, title: series.title }] : [];
+    });
 }

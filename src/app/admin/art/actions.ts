@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireAdmin } from "@/lib/auth";
 import { isUploadedImagePath } from "@/lib/images/paths";
-import { insertSeries } from "@/lib/series-admin";
+import { insertSeries, joinSeries } from "@/lib/series-admin";
 import { slugify } from "@/lib/slug";
 import { MEDIA_BUCKET } from "@/lib/supabase/env";
 import { clearThumbnailsUsing, deleteUploadedCover } from "@/lib/thumbnails";
@@ -46,7 +46,6 @@ export async function createArtwork(input: NewArtwork): Promise<{ id?: string; e
       title,
       slug: await uniqueSlug(supabase, slugify(title || "untitled")),
       category: input.category,
-      series_id: input.seriesId || null,
       description: input.description.trim() || null,
       made_on: input.madeOn || null,
       published: input.published,
@@ -58,7 +57,9 @@ export async function createArtwork(input: NewArtwork): Promise<{ id?: string; e
     .select("id")
     .single();
   if (error) return { error: error.message };
+  const joined = input.seriesId ? await joinSeries(supabase, input.seriesId, "art", [data.id]) : {};
   updateTag("art");
+  if (joined.error) return { id: data.id, error: `Uploaded, but not added to the series: ${joined.error}` };
   return { id: data.id };
 }
 
@@ -73,17 +74,12 @@ export async function updateArtwork(_prev: ActionState, formData: FormData): Pro
 
   const slugInput = slugify(String(formData.get("slug") ?? "") || title || "untitled");
   if (RESERVED_SLUGS.has(slugInput)) return { error: `"${slugInput}" is reserved. Pick another URL name.` };
-  const seriesId = String(formData.get("series_id") ?? "") || null;
-  const { data: existing } = await supabase.from("artworks").select("series_id").eq("id", id).single();
   const { error } = await supabase
     .from("artworks")
     .update({
       title,
       slug: slugInput,
       category,
-      series_id: seriesId,
-      // Its place and pin belong to the old series.
-      ...(existing?.series_id !== seriesId && { series_position: null, series_pinned: false }),
       description: String(formData.get("description") ?? "").trim() || null,
       made_on: madeOn || null,
       published: formData.get("published") === "on",
@@ -140,7 +136,7 @@ export async function updateSeries(_prev: ActionState, formData: FormData): Prom
   return { message: "Saved." };
 }
 
-/** Delete a series. Its pieces and posts stay; they just aren't in a series anymore. */
+/** Delete a series. Its pieces and posts stay (and in their other series). */
 export async function deleteSeries(id: string): Promise<void> {
   const { supabase } = await requireAdmin();
   const { data: series } = await supabase.from("series").select("cover_path").eq("id", id).maybeSingle();

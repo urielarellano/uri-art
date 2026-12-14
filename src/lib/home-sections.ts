@@ -1,11 +1,12 @@
 /**
  * The home page's sections, which the admin can turn on or off and reorder.
- * To add one (e.g. the daily highlight): add it here, render it in
+ * To add one: add it here, render it in
  * app/(site)/page.tsx. Saved layouts pick it up at the end, turned on.
  * Safe for client code.
  */
 export const HOME_SECTIONS = {
   current: "Current thing",
+  highlight: "Daily highlight",
   art: "Recent art",
   writing: "Recent writing",
 } as const;

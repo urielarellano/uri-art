@@ -3,16 +3,22 @@ import Link from "next/link";
 import { ArtGrid } from "@/components/art/art-grid";
 import { ArtViewer } from "@/components/art/art-viewer";
 import { getAllArt, getArtPage, toViewerItems, type ArtItem } from "@/lib/art";
-import { getCurrentNote, getHomeSections, type CurrentNote } from "@/lib/home";
+import { CurrentNoteBlock } from "@/components/current-note";
+import { getDailyHighlight, type Highlight } from "@/lib/highlight";
+import { earlierEntries, getCurrentNote, getHomeSections, getNowEntries } from "@/lib/home";
 import type { HomeSectionId } from "@/lib/home-sections";
 import { formatPostDate, getPostPage, type PostSummary } from "@/lib/posts";
 import { mediaUrl } from "@/lib/supabase/env";
 
 /** The sections show in the order, and only those turned on, set in admin Home. */
 export default async function Home() {
-  const [sections, note, art, allArt, writing] = await Promise.all([
-    getHomeSections(),
-    getCurrentNote(),
+  const sections = await getHomeSections();
+  const on = (id: HomeSectionId) => sections.some((s) => s.id === id && s.on);
+  // Only what the visible sections need.
+  const [note, nowLog, highlight, art, allArt, writing] = await Promise.all([
+    on("current") ? getCurrentNote() : null,
+    on("current") ? getNowEntries() : [],
+    on("highlight") ? getDailyHighlight() : null,
     getArtPage("finished", 1),
     getAllArt(),
     getPostPage(1),
@@ -20,7 +26,8 @@ export default async function Home() {
   const hasNote = note && (note.title || note.body || note.image_path);
 
   const render: Record<HomeSectionId, () => React.ReactNode> = {
-    current: () => hasNote && <Current note={note} />,
+    current: () => hasNote && <CurrentNoteBlock note={note} earlier={earlierEntries(note, nowLog).length > 0} />,
+    highlight: () => highlight && <DailyHighlight item={highlight} />,
     art: () => <RecentArt items={art.items} allArt={allArt} />,
     writing: () => <RecentWriting posts={writing.posts} />,
   };
@@ -86,40 +93,56 @@ function RecentWriting({ posts }: { posts: PostSummary[] }) {
   );
 }
 
-function Current({ note }: { note: CurrentNote }) {
+function DailyHighlight({ item }: { item: Highlight }) {
   return (
-    <section className="grid items-center gap-8 md:grid-cols-2 md:gap-12">
-      {note.image_path && (
-        <img
-          src={mediaUrl(note.image_path)}
-          alt=""
-          width={note.image_width ?? undefined}
-          height={note.image_height ?? undefined}
-          // At most half the screen's height on phones, where the text sits below it,
-          // so the text always shows; side by side on wider screens, so it can be taller.
-          className="mx-auto block h-auto max-h-[50svh] w-auto max-w-full bg-neutral-100 md:max-h-[70svh]"
-        />
+    <section>
+      <SectionHeading title="Today's highlight" />
+      {item.kind === "art" ? (
+        <Link href={`/art/${item.slug}`} className="group grid items-center gap-6 md:grid-cols-2 md:gap-12">
+          <img
+            src={mediaUrl(item.image_path)}
+            alt={item.title}
+            width={item.image_width ?? undefined}
+            height={item.image_height ?? undefined}
+            loading="lazy"
+            className="mx-auto block h-auto max-h-[50svh] w-auto max-w-full bg-neutral-100 transition-opacity group-hover:opacity-90 md:max-h-[60svh]"
+          />
+          <span className="max-w-xl">
+            <span className="block text-xl group-hover:underline group-hover:underline-offset-4">{item.title}</span>
+            {item.description && <span className="mt-2 line-clamp-3 block text-neutral-600">{item.description}</span>}
+            <span className="mt-4 block text-sm text-neutral-500">See the piece →</span>
+          </span>
+        </Link>
+      ) : (
+        <Link href={`/writing/${item.slug}`} className="group flex max-w-2xl items-start gap-5">
+          {item.thumb_path && (
+            <img
+              src={mediaUrl(item.thumb_path)}
+              alt=""
+              loading="lazy"
+              className="h-24 w-24 shrink-0 bg-neutral-100 object-cover transition-opacity group-hover:opacity-85 sm:h-32 sm:w-32"
+            />
+          )}
+          <span className="min-w-0">
+            <span className="block text-xl group-hover:underline group-hover:underline-offset-4">{item.title}</span>
+            {item.excerpt && <span className="mt-2 line-clamp-3 block text-neutral-600">{item.excerpt}</span>}
+            <span className="mt-4 block text-sm text-neutral-500">Read →</span>
+          </span>
+        </Link>
       )}
-      <div className={note.image_path ? "" : "md:col-span-2 max-w-2xl"}>
-        {note.title && <h1 className="text-sm uppercase tracking-widest text-neutral-500">{note.title}</h1>}
-        {note.body && <p className="mt-3 whitespace-pre-line text-xl leading-relaxed sm:text-2xl">{note.body}</p>}
-        {note.link && (
-          <Link href={note.link.href} className="mt-6 inline-block text-sm underline underline-offset-4">
-            {note.link.label} →
-          </Link>
-        )}
-      </div>
     </section>
   );
 }
 
-function SectionHeading({ title, href }: { title: string; href: string }) {
+function SectionHeading({ title, href }: { title: string; href?: string }) {
   return (
     <div className="mb-6 flex items-baseline justify-between gap-4">
       <h2 className="text-xl">{title}</h2>
-      <Link href={href} className="text-sm text-neutral-500 hover:text-neutral-900">
-        See all →
-      </Link>
+      {href && (
+        <Link href={href} className="text-sm text-neutral-500 hover:text-neutral-900">
+          See all →
+        </Link>
+      )}
     </div>
   );
 }

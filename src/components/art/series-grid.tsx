@@ -14,7 +14,7 @@ import { WritingBadge } from "./writing-badge";
  * Story: items are numbered and each opens its own page, to go through in order.
  * Posts always open their own page.
  */
-export function SeriesGrid({ entries, isStory }: { entries: SeriesEntry[]; isStory: boolean }) {
+export function SeriesGrid({ entries, isStory, slug }: { entries: SeriesEntry[]; isStory: boolean; slug: string }) {
   if (!entries.length) return <p className="text-neutral-500">Nothing here yet.</p>;
   const grid = (
     <ul className="grid grid-cols-2 items-start gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4">
@@ -22,20 +22,20 @@ export function SeriesGrid({ entries, isStory }: { entries: SeriesEntry[]; isSto
         const part = isStory ? i + 1 : undefined;
         return (
           <li key={entry.id} className="min-w-0">
-            {entry.kind === "art" ? <ArtTile item={entry} part={part} inSeries /> : <PostTile post={entry} part={part} />}
+            {entry.kind === "art" ? <ArtTile item={entry} part={part} inSeries={slug} /> : <PostTile post={entry} part={part} seriesSlug={slug} />}
           </li>
         );
       })}
     </ul>
   );
   // Without a viewer around them, artworks link to their page.
-  return isStory ? grid : <ArtViewer items={toSeriesViewerItems(entries)}>{grid}</ArtViewer>;
+  return isStory ? grid : <ArtViewer items={toSeriesViewerItems(entries, slug)}>{grid}</ArtViewer>;
 }
 
-function PostTile({ post, part }: { post: Extract<SeriesEntry, { kind: "post" }>; part?: number }) {
+function PostTile({ post, part, seriesSlug }: { post: Extract<SeriesEntry, { kind: "post" }>; part?: number; seriesSlug: string }) {
   const title = part ? `${part}. ${post.title}` : post.title;
   return (
-    <Link href={postInSeriesHref(post.slug)} className="group block">
+    <Link href={postInSeriesHref(post.slug, seriesSlug)} className="group block">
       <div className="relative">
         {post.thumb_path ? (
           <img

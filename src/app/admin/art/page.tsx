@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { NewSeriesForm } from "@/components/admin/new-series-form";
 import { requireAdmin } from "@/lib/auth";
+import { ITEM_SERIES, seriesOfAdmin } from "@/lib/series-admin";
 import { mediaUrl } from "@/lib/supabase/env";
 
 export default function AdminArtPage() {
@@ -26,7 +27,7 @@ async function ArtGrid() {
   const { supabase } = await requireAdmin();
   const { data: art, error } = await supabase
     .from("artworks")
-    .select("id, title, category, published, thumb_path, series(title)")
+    .select(`id, title, category, published, thumb_path, ${ITEM_SERIES}`)
     .order("created_at", { ascending: false });
 
   if (error) return <p className="text-sm text-red-700">Couldn&apos;t load art: {error.message}</p>;
@@ -35,7 +36,7 @@ async function ArtGrid() {
   return (
     <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
       {art.map((a) => {
-        const series = Array.isArray(a.series) ? a.series[0] : a.series;
+        const series = seriesOfAdmin(a.series_items);
         return (
           <li key={a.id}>
             <Link href={`/admin/art/${a.id}`} className="group block">
@@ -48,9 +49,16 @@ async function ArtGrid() {
                 )}
               </div>
               <p className="mt-1.5 truncate text-sm group-hover:underline">{a.title || "Untitled"}</p>
-              <p className="truncate text-xs text-neutral-500">
-                {a.category === "sketch" ? "Sketch" : "Finished"}
-                {series?.title ? ` · ${series.title}` : ""}
+              {/* "Finished · The story + 2 more": a long series name gets "…", the count stays. */}
+              <p className="flex min-w-0 whitespace-nowrap text-xs text-neutral-500">
+                <span className="shrink-0">{a.category === "sketch" ? "Sketch" : "Finished"}</span>
+                {series.length > 0 && (
+                  <>
+                    <span className="shrink-0">&nbsp;·&nbsp;</span>
+                    <span className="min-w-0 truncate">{series[0].title}</span>
+                    {series.length > 1 && <span className="shrink-0">&nbsp;+ {series.length - 1} more</span>}
+                  </>
+                )}
               </p>
             </Link>
           </li>

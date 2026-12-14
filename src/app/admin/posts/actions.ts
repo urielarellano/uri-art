@@ -9,7 +9,8 @@ import { extractDocId, fetchGoogleDocHtml } from "@/lib/gdoc/fetch";
 import { isUploadedImagePath } from "@/lib/images/paths";
 import type { UploadedImage } from "@/lib/images/upload";
 import { RESERVED_SLUGS, uniquePostSlug } from "@/lib/post-slug";
-import { moveToSeries, seriesFromForm } from "@/lib/series-admin";
+import { choosePublishedAt, isScheduled } from "@/lib/publish-time";
+import { joinSeries, seriesFromForm } from "@/lib/series-admin";
 import { slugify } from "@/lib/slug";
 import { MEDIA_BUCKET, mediaUrl } from "@/lib/supabase/env";
 
@@ -25,7 +26,7 @@ const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 
 /**
  * Import a Google Doc as a new draft post, or re-sync the post made from it.
- * A series chosen in the form is applied either way; "None" leaves it as is.
+ * A series chosen in the form is added either way; "None" adds none.
  * A new series made here is an ordered story.
  */
 export async function importGoogleDoc(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -42,7 +43,7 @@ export async function importGoogleDoc(_prev: ActionState, formData: FormData): P
   updateTag("posts");
   // After the import, so a failed import doesn't leave an empty new series behind.
   const { seriesId, error: seriesError } = await seriesFromForm(supabase, formData, { isStory: true });
-  const moved = seriesId ? await moveToSeries(supabase, "posts", postId, seriesId) : {};
+  const moved = seriesId ? await joinSeries(supabase, seriesId, "post", [postId]) : {};
   if (seriesError || moved.error) {
     return { error: `The doc was imported (see the post list), but adding it to the series failed: ${seriesError ?? moved.error}` };
   }
@@ -72,7 +73,14 @@ export async function savePost(_prev: ActionState, formData: FormData): Promise<
   if (!title) return { error: "Give the post a title." };
   if (RESERVED_SLUGS.has(slug)) return { error: `"${slug}" is reserved. Pick another URL name.` };
 
-  const { data: existing } = await supabase.from("posts").select("published_at").eq("id", id).single();
+  // Empty publishes right away (or keeps the date it already has).
+  const schedule = String(formData.get("publish_at") ?? "") || null;
+  if (schedule && !published) return { error: "Tick Published to schedule it, or clear the time." };
+
+  const { data: existing } = await supabase.from("posts").select("published, published_at").eq("id", id).single();
+  // Clearing the time of a scheduled post publishes it now.
+  const when = published ? choosePublishedAt(existing, schedule ?? (existing && isScheduled(existing) ? "now" : null)) : null;
+  if (when?.error !== undefined) return { error: when.error };
   const { error } = await supabase
     .from("posts")
     .update({
@@ -80,7 +88,7 @@ export async function savePost(_prev: ActionState, formData: FormData): Promise<
       slug,
       excerpt,
       published,
-      published_at: published ? (existing?.published_at ?? new Date().toISOString()) : existing?.published_at,
+      published_at: when ? when.at : existing?.published_at,
       updated_at: new Date().toISOString(),
     })
     .eq("id", id);
@@ -88,7 +96,8 @@ export async function savePost(_prev: ActionState, formData: FormData): Promise<
     return { error: error.code === "23505" ? "Another post already uses that URL name." : error.message };
   }
   updateTag("posts");
-  return { message: published ? "Saved and published." : "Saved as draft." };
+  if (!published) return { message: "Saved as draft." };
+  return { message: when && new Date(when.at).getTime() > Date.now() ? "Saved and scheduled." : "Saved and published." };
 }
 
 /** Save a newly uploaded thumbnail for a post, replacing (and deleting) the old one. */

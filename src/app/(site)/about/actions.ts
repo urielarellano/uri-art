@@ -21,6 +21,7 @@ export async function sendMessage(_prev: ContactState, formData: FormData): Prom
   // Looks like a bot: act as if it worked, save nothing.
   if (honeypot || !startedAt || Date.now() - startedAt < 3000) return { ok: true };
 
+  if (!name) return { error: "Please enter your name." };
   if (!EMAIL.test(email)) return { error: "Please enter a valid email so I can write back." };
   if (!body) return { error: "Please write a message." };
   if (body.length > 5000) return { error: "That message is a bit long (5,000 characters max)." };

@@ -48,7 +48,7 @@ export function LibraryPicker<T extends PickItem>(props: Props<T>) {
   const hasPosts = items.some((i) => i.kind === "post");
   const hasArt = items.some((i) => i.kind === "art");
   const hasSeries = items.some((i) => i.kind === "series");
-  const seriesNames = [...new Set(items.flatMap((i) => i.series ?? []))].sort((a, b) => a.localeCompare(b));
+  const seriesNames = [...new Set(items.flatMap((i) => i.series))].sort((a, b) => a.localeCompare(b));
   const months = [...new Set(items.map(monthOf))].sort().reverse();
 
   const click = (item: T) => {
@@ -178,7 +178,7 @@ function Tile({ item, order, onClick }: { item: PickItem; order: number; onClick
       </span>
       <span className="mt-1 block truncate text-xs">{title}</span>
       <span className="block truncate text-xs text-neutral-500">
-        {[type, !item.published && "Draft", item.series].filter(Boolean).join(" · ")}
+        {[type, !item.published && "Draft", ...item.series].filter(Boolean).join(" · ")}
       </span>
     </button>
   );

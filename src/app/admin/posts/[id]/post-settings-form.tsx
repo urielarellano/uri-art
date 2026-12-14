@@ -1,4 +1,6 @@
+import { DateTimeInput } from "@/components/admin/date-time-input";
 import { SaveForm } from "@/components/admin/save-form";
+import { isScheduled } from "@/lib/publish-time";
 import { savePost } from "../actions";
 
 type Props = {
@@ -8,6 +10,7 @@ type Props = {
     slug: string;
     excerpt: string | null;
     published: boolean;
+    published_at: string | null;
   };
 };
 
@@ -31,6 +34,13 @@ export function PostSettingsForm({ post }: Props) {
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="published" defaultChecked={post.published} />
         Published
+      </label>
+      <label className="flex flex-col gap-1 text-sm">
+        Go live at (optional)
+        <DateTimeInput name="publish_at" defaultValue={isScheduled(post) ? post.published_at : null} className="field self-start" />
+        <span className="text-xs text-neutral-500">
+          With Published ticked, the post appears on the site at this time (your computer&apos;s time zone). Empty: right away.
+        </span>
       </label>
     </SaveForm>
   );

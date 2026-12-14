@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { isUploadedImagePath } from "@/lib/images/paths";
 import type { UploadedImage } from "@/lib/images/upload";
-import { insertSeries, moveToSeries } from "@/lib/series-admin";
+import { insertSeries, itemColumn, joinSeries } from "@/lib/series-admin";
 import { deleteUploadedCover } from "@/lib/thumbnails";
 
 export type SeriesItemRef = { kind: "art" | "post"; id: string };
@@ -25,66 +25,60 @@ export async function createEmptySeries(_prev: Result, formData: FormData): Prom
 }
 
 /**
- * Set the series of one post from its own page: an existing series, a new one
- * by name (made as an ordered story), or none.
+ * Add one artwork or post to a series from its own page: an existing series, or
+ * a new one by name (a story for a post, a collection for art).
  */
-export async function setPostSeries(
-  postId: string,
-  choice: { seriesId: string | null } | { newTitle: string },
+export async function addItemToSeries(
+  ref: SeriesItemRef,
+  choice: { seriesId: string } | { newTitle: string },
 ): Promise<Result & { series?: { id: string; title: string } }> {
   const { supabase } = await requireAdmin();
-  let made: { id: string; title: string } | undefined;
-  let seriesId: string | null;
+  let series: { id: string; title: string } | undefined;
   if ("newTitle" in choice) {
-    const result = await insertSeries(supabase, choice.newTitle, { isStory: true });
-    if (!result.id) return { error: result.error };
-    made = { id: result.id, title: result.title! };
-    seriesId = result.id;
-  } else {
-    seriesId = choice.seriesId;
+    const made = await insertSeries(supabase, choice.newTitle, { isStory: ref.kind === "post" });
+    if (!made.id) return { error: made.error };
+    series = { id: made.id, title: made.title! };
   }
-  const done = seriesId
-    ? await moveToSeries(supabase, "posts", postId, seriesId)
-    : await removeFromSeries({ kind: "post", id: postId });
+  const seriesId = series?.id ?? ("seriesId" in choice ? choice.seriesId : "");
+  const done = await joinSeries(supabase, seriesId, ref.kind, [ref.id]);
   if (done.error) return { error: done.error };
   updateTag("art");
   updateTag("posts");
-  return { series: made };
+  return { series };
 }
 
-/** Add existing art and posts. An item is in one series at a time, so this moves it. */
+/** Add existing art and posts to a series. They stay in any other series too. */
 export async function addToSeries(seriesId: string, items: SeriesItemRef[]): Promise<Result> {
   const { supabase } = await requireAdmin();
   for (const kind of ["art", "post"] as const) {
-    const ids = items.filter((i) => i.kind === kind).map((i) => i.id);
-    if (!ids.length) continue;
-    const { error } = await supabase
-      .from(tableFor(kind))
-      .update({ series_id: seriesId, series_position: null, series_pinned: false })
-      .in("id", ids);
-    if (error) return { error: error.message };
+    const done = await joinSeries(supabase, seriesId, kind, items.filter((i) => i.kind === kind).map((i) => i.id));
+    if (done.error) return done;
   }
   updateTag("art");
+  updateTag("posts");
   return {};
 }
 
-/** Take an item out of its series. The artwork or post itself is kept. */
-export async function removeFromSeries({ kind, id }: SeriesItemRef): Promise<Result> {
+/** Take an item out of one series. The artwork or post itself is kept, and so are its other series. */
+export async function removeFromSeries(seriesId: string, { kind, id }: SeriesItemRef): Promise<Result> {
+  const { supabase } = await requireAdmin();
+  const { error } = await supabase.from("series_items").delete().eq("series_id", seriesId).eq(itemColumn(kind), id);
+  if (error) return { error: error.message };
+  updateTag("art");
+  updateTag("posts");
+  return {};
+}
+
+export async function setSeriesPinned(seriesId: string, { kind, id }: SeriesItemRef, pinned: boolean): Promise<Result> {
   const { supabase } = await requireAdmin();
   const { error } = await supabase
-    .from(tableFor(kind))
-    .update({ series_id: null, series_position: null, series_pinned: false })
-    .eq("id", id);
+    .from("series_items")
+    .update({ pinned })
+    .eq("series_id", seriesId)
+    .eq(itemColumn(kind), id);
   if (error) return { error: error.message };
   updateTag("art");
-  return {};
-}
-
-export async function setSeriesPinned({ kind, id }: SeriesItemRef, pinned: boolean): Promise<Result> {
-  const { supabase } = await requireAdmin();
-  const { error } = await supabase.from(tableFor(kind)).update({ series_pinned: pinned }).eq("id", id);
-  if (error) return { error: error.message };
-  updateTag("art");
+  updateTag("posts");
   return {};
 }
 
@@ -94,6 +88,7 @@ export async function saveSeriesOrder(seriesId: string, ids: string[]): Promise<
   const { error } = await supabase.rpc("set_series_order", { target_series: seriesId, item_ids: ids });
   if (error) return { error: error.message };
   updateTag("art");
+  updateTag("posts");
   return {};
 }
 

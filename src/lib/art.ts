@@ -4,6 +4,7 @@ import type { ViewerArt, ViewerItem } from "@/components/art/art-viewer";
 import { inSeriesOrder, type SeriesOrderFields } from "@/lib/series";
 import { artInSeriesHref, postInSeriesHref } from "@/lib/series-link";
 import { createPublicClient } from "@/lib/supabase/public";
+import { refreshAtNextScheduledPost } from "@/lib/scheduled";
 
 /**
  * Public reads of published art. Cached, and refreshed whenever art changes
@@ -28,12 +29,14 @@ export type ArtItem = {
   image_height: number | null;
   description: string | null;
   made_on: string | null;
-  series: { title: string; slug: string; published: boolean } | null;
-  /** Posts written in the admin that include it. */
-  posts: { title: string; slug: string; published: boolean }[];
+  /** The published series it's in, the one it joined first first. */
+  series: SeriesRef[];
+  /** Published posts written in the admin that include it. */
+  posts: { title: string; slug: string }[];
 };
 
-/** `series` is null here if the series is hidden. */
+export type SeriesRef = { title: string; slug: string };
+
 export type Artwork = ArtItem & { created_at: string };
 
 export type SeriesSummary = {
@@ -58,15 +61,19 @@ export type SeriesEntry =
 /** A series with everything in it, in order. */
 export type Series = Omit<SeriesSummary, "id" | "count" | "postCount"> & { entries: SeriesEntry[] };
 
-/** Where an artwork or post is in its series. */
+/** Where an artwork or post is in one of its series. */
 export type SeriesPlace = { series: Series; index: number };
 
-export const entryHref = (entry: SeriesEntry) =>
-  entry.kind === "art" ? artInSeriesHref(entry.slug) : postInSeriesHref(entry.slug);
+/** An entry's page, opened from this series. */
+export const entryHref = (entry: SeriesEntry, seriesSlug: string) =>
+  entry.kind === "art" ? artInSeriesHref(entry.slug, seriesSlug) : postInSeriesHref(entry.slug, seriesSlug);
 
-const ITEM_FIELDS = "id, title, slug, category, image_path, thumb_path, image_width, image_height, description, made_on, series(title, slug, published), posts(title, slug, published)";
+/** The series of a piece or post, with when it joined each. Clean up with `seriesOf`. */
+export const SERIES_OF = "series_items(added_at, series(title, slug, published))";
 
-const SERIES_ENTRIES = `artworks(${ITEM_FIELDS}, published, series_pinned, series_position, created_at), posts(id, title, slug, excerpt, thumb_path, published, series_pinned, series_position, created_at)`;
+const ITEM_FIELDS = `id, title, slug, category, image_path, thumb_path, image_width, image_height, description, made_on, ${SERIES_OF}, posts(title, slug, published)`;
+
+const SERIES_ENTRIES = `series_items(position, pinned, artworks(${ITEM_FIELDS}, published, created_at), posts(id, title, slug, excerpt, thumb_path, published, created_at))`;
 
 export async function getArtPage(
   category: Category,
@@ -75,6 +82,7 @@ export async function getArtPage(
   "use cache";
   cacheTag("art");
   cacheLife("days");
+  await refreshAtNextScheduledPost();
 
   const supabase = createPublicClient();
   const from = (page - 1) * ART_PER_PAGE;
@@ -98,7 +106,7 @@ export async function getArtPage(
     return { items: [], totalPages: pagesFor(total), total: total ?? 0 };
   }
   if (error) throw new Error(error.message);
-  return { items: (data ?? []) as unknown as ArtItem[], totalPages: pagesFor(count), total: count ?? 0 };
+  return { items: (data ?? []).map(toArtItem), totalPages: pagesFor(count), total: count ?? 0 };
 }
 
 /** Every published piece (or every one in a category), newest first, for the full-screen viewer. */
@@ -106,12 +114,13 @@ export async function getAllArt(category?: Category): Promise<ArtItem[]> {
   "use cache";
   cacheTag("art");
   cacheLife("days");
+  await refreshAtNextScheduledPost();
 
   let query = createPublicClient().from("artworks").select(ITEM_FIELDS).eq("published", true);
   if (category) query = query.eq("category", category);
   const { data, error } = await query.order("created_at", { ascending: false });
   if (error) throw new Error(error.message);
-  return (data ?? []) as unknown as ArtItem[];
+  return (data ?? []).map(toArtItem);
 }
 
 /** These published pieces, in the order of `ids`. */
@@ -119,6 +128,7 @@ export async function getArtByIds(ids: string[]): Promise<ArtItem[]> {
   "use cache";
   cacheTag("art");
   cacheLife("days");
+  await refreshAtNextScheduledPost();
 
   if (!ids.length) return [];
   const { data, error } = await createPublicClient()
@@ -127,7 +137,7 @@ export async function getArtByIds(ids: string[]): Promise<ArtItem[]> {
     .eq("published", true)
     .in("id", ids);
   if (error) throw new Error(error.message);
-  const byId = new Map((data as unknown as ArtItem[]).map((a) => [a.id, a]));
+  const byId = new Map(data.map(toArtItem).map((a) => [a.id, a]));
   return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
@@ -144,17 +154,17 @@ export function toViewerItems(items: ViewerSource[]): ViewerArt[] {
     hasPage: true,
     ...shorten(a.description),
     date: formatArtDate(a.made_on),
-    series: a.series?.published ? { title: a.series.title, slug: a.series.slug } : null,
-    posts: a.posts.filter((p) => p.published).map(({ title, slug }) => ({ title, slug })),
+    series: a.series,
+    posts: a.posts,
   }));
 }
 
 /** The same for a series, where posts are shown as a card. */
-export function toSeriesViewerItems(entries: SeriesEntry[]): ViewerItem[] {
+export function toSeriesViewerItems(entries: SeriesEntry[], seriesSlug: string): ViewerItem[] {
   return entries.flatMap((e): ViewerItem[] =>
     e.kind === "art"
-      ? toViewerItems([e]).map((item) => ({ ...item, inSeries: true }))
-      : [{ kind: "post", id: e.id, title: e.title, slug: e.slug, excerpt: e.excerpt, thumb_path: e.thumb_path }],
+      ? toViewerItems([e]).map((item) => ({ ...item, inSeries: seriesSlug }))
+      : [{ kind: "post", id: e.id, title: e.title, slug: e.slug, excerpt: e.excerpt, thumb_path: e.thumb_path, inSeries: seriesSlug }],
   );
 }
 
@@ -173,6 +183,7 @@ export async function getArtworkBySlug(slug: string): Promise<Artwork | null> {
   "use cache";
   cacheTag("art");
   cacheLife("days");
+  await refreshAtNextScheduledPost();
 
   const { data, error } = await createPublicClient()
     .from("artworks")
@@ -181,13 +192,7 @@ export async function getArtworkBySlug(slug: string): Promise<Artwork | null> {
     .eq("slug", slug)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  if (!data) return null;
-  const art = data as unknown as Artwork;
-  return {
-    ...art,
-    series: art.series?.published ? art.series : null,
-    posts: art.posts.filter((p) => p.published),
-  };
+  return data && { ...toArtItem(data), created_at: data.created_at };
 }
 
 /** The pieces before (newer) and after (older) this one in the same category. */
@@ -197,6 +202,7 @@ export async function getNeighbors(
   "use cache";
   cacheTag("art");
   cacheLife("days");
+  await refreshAtNextScheduledPost();
 
   const supabase = createPublicClient();
   const base = () =>
@@ -205,13 +211,14 @@ export async function getNeighbors(
     base().gt("created_at", art.created_at).order("created_at", { ascending: true }).maybeSingle(),
     base().lt("created_at", art.created_at).order("created_at", { ascending: false }).maybeSingle(),
   ]);
-  return { newer: (newer.data as unknown as ArtItem) ?? null, older: (older.data as unknown as ArtItem) ?? null };
+  return { newer: newer.data ? toArtItem(newer.data) : null, older: older.data ? toArtItem(older.data) : null };
 }
 
 export async function getSeriesList(): Promise<SeriesSummary[]> {
   "use cache";
   cacheTag("art", "posts");
   cacheLife("days");
+  await refreshAtNextScheduledPost();
 
   const { data, error } = await createPublicClient()
     .from("series")
@@ -233,6 +240,7 @@ export async function getSeriesBySlug(slug: string): Promise<Series | null> {
   "use cache";
   cacheTag("art", "posts");
   cacheLife("days");
+  await refreshAtNextScheduledPost();
 
   const { data, error } = await createPublicClient()
     .from("series")
@@ -244,14 +252,13 @@ export async function getSeriesBySlug(slug: string): Promise<Series | null> {
   return data && toSeries(data as unknown as SeriesRow);
 }
 
-/** Where an artwork or post is in its series; null if it isn't in a visible one. */
-export async function getSeriesPlace(item: {
-  id: string;
-  series: { slug: string } | null;
-}): Promise<SeriesPlace | null> {
-  const series = item.series && (await getSeriesBySlug(item.series.slug));
-  const index = series ? series.entries.findIndex((e) => e.id === item.id) : -1;
-  return series && index >= 0 ? { series, index } : null;
+/** Where an artwork or post is in each of its (published) series, the one it joined first first. */
+export async function getSeriesPlaces(item: { id: string; series: { slug: string }[] }): Promise<SeriesPlace[]> {
+  const all = await Promise.all(item.series.map((s) => getSeriesBySlug(s.slug)));
+  return all.flatMap((series) => {
+    const index = series ? series.entries.findIndex((e) => e.id === item.id) : -1;
+    return series && index >= 0 ? [{ series, index }] : [];
+  });
 }
 
 export async function getArtSlugs(): Promise<{ art: string[]; series: string[] }> {
@@ -277,26 +284,66 @@ export function formatArtDate(date: string | null): string {
 
 // ---------- internals ----------
 
-type EntryRow<T> = T & SeriesOrderFields & { published: boolean };
+/** A joined row: the database client can't tell one from a list. */
+const one = <T>(raw: T | T[] | null | undefined): T | null => (Array.isArray(raw) ? (raw[0] ?? null) : (raw ?? null));
+
+type SeriesOfRow = { added_at: string; series: unknown }[] | null | undefined;
+
+/** The published series from SERIES_OF, the one it joined first first. Hidden series come back empty (RLS). */
+export function seriesOf(rows: SeriesOfRow): SeriesRef[] {
+  return [...(rows ?? [])]
+    .sort((a, b) => a.added_at.localeCompare(b.added_at))
+    .flatMap((row) => {
+      const series = one(row.series as SeriesRef & { published: boolean });
+      return series?.published ? [{ title: series.title, slug: series.slug }] : [];
+    });
+}
+
+type ArtRow = Omit<ArtItem, "series" | "posts"> & {
+  series_items?: SeriesOfRow;
+  posts: { title: string; slug: string; published: boolean }[] | null;
+};
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- rows from the untyped database client
+function toArtItem(raw: any): ArtItem {
+  const { series_items, posts, ...art } = raw as ArtRow & { published?: boolean; created_at?: string };
+  delete art.published;
+  delete art.created_at;
+  return {
+    ...art,
+    series: seriesOf(series_items),
+    // RLS already hides drafts from visitors, but filter anyway.
+    posts: (posts ?? []).filter((p) => p.published).map(({ title, slug }) => ({ title, slug })),
+  };
+}
+
+type PostEntryRow = Omit<Extract<SeriesEntry, { kind: "post" }>, "kind"> & { published: boolean; created_at: string };
 type SeriesRow = {
   title: string;
   slug: string;
   description: string | null;
   cover_path: string | null;
   is_story: boolean;
-  artworks: EntryRow<ArtItem>[] | null;
-  posts: EntryRow<Omit<Extract<SeriesEntry, { kind: "post" }>, "kind">>[] | null;
+  series_items:
+    | { position: number | null; pinned: boolean; artworks: unknown; posts: unknown }[]
+    | null;
 };
 
 function toSeries(row: SeriesRow): Series {
-  // RLS already hides drafts from visitors, but filter anyway.
-  const entries = inSeriesOrder(
-    [
-      ...(row.artworks ?? []).map((a) => ({ ...a, kind: "art" as const })),
-      ...(row.posts ?? []).map((p) => ({ ...p, kind: "post" as const })),
-    ],
-    row.is_story,
-  ).filter((entry) => entry.published);
+  type Placed = SeriesOrderFields & { entry: SeriesEntry };
+  // Pieces visitors can't see (drafts, scheduled posts) come back empty.
+  const placed = (row.series_items ?? []).flatMap((item): Placed[] => {
+    const order = { series_pinned: item.pinned, series_position: item.position };
+    const art = one(item.artworks as (ArtRow & { published: boolean; created_at: string }) | null);
+    if (art?.published) return [{ ...order, created_at: art.created_at, entry: { ...toArtItem(art), kind: "art" } }];
+    const post = one(item.posts as PostEntryRow | null);
+    if (post?.published) {
+      const { id, title, slug, excerpt, thumb_path } = post;
+      return [{ ...order, created_at: post.created_at, entry: { kind: "post", id, title, slug, excerpt, thumb_path } }];
+    }
+    return [];
+  });
+  const entries = inSeriesOrder(placed, row.is_story).map((p) => p.entry);
   return {
     title: row.title,
     slug: row.slug,

@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { Placeholder } from "@tiptap/extensions";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { DateTimeInput } from "@/components/admin/date-time-input";
 import { LibraryPicker } from "@/components/admin/library-picker";
+import { LocalTime } from "@/components/admin/local-time";
 import { DraftSaver, type Keep, type SaveResult } from "@/lib/draft-saver";
 import { cleanDoc, sameContent, type PostContent, type PostDoc } from "@/lib/post-doc";
 import type { ArtChoice, PublishResult, VersionInfo } from "../editor-actions";
@@ -13,7 +15,7 @@ import { PostHistory } from "./post-history";
 
 export type EditorActions = {
   save: (postId: string, content: PostContent, revision: number, keep: Keep) => Promise<SaveResult>;
-  publish: (postId: string, content: PostContent, revision: number) => Promise<PublishResult>;
+  publish: (postId: string, content: PostContent, revision: number, schedule?: string | null) => Promise<PublishResult>;
   unpublish: (postId: string) => Promise<{ error?: string }>;
   listVersions: (postId: string) => Promise<VersionInfo[]>;
   getVersion: (versionId: string) => Promise<PostContent | null>;
@@ -24,8 +26,10 @@ type Props = {
   postId: string;
   draft: PostContent;
   revision: number;
-  /** What visitors see now; null if the post isn't published. */
+  /** What visitors see (or will, if scheduled); null if the post isn't published. */
   live: PostContent | null;
+  /** When a scheduled post goes live (ISO); null if it isn't scheduled. */
+  scheduledFor: string | null;
   art: ArtChoice[];
   actions: EditorActions;
 };
@@ -60,7 +64,7 @@ function show(editor: Editor, body: PostDoc) {
   editor.commands.setContent(forEditor(body), { emitUpdate: false });
 }
 
-export function PostEditor({ postId, draft, revision, live, art: initialArt, actions }: Props) {
+export function PostEditor({ postId, draft, revision, live, scheduledFor, art: initialArt, actions }: Props) {
   const [saver] = useState(
     () =>
       new DraftSaver({
@@ -81,6 +85,9 @@ export function PostEditor({ postId, draft, revision, live, art: initialArt, act
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ error?: string; ok?: string }>({});
   const [historyKey, setHistoryKey] = useState(0);
+  // The "go live at" picker, and the time picked in it.
+  const [scheduling, setScheduling] = useState(false);
+  const [scheduleAt, setScheduleAt] = useState<string | null>(null);
 
   const artById = useMemo(() => new Map(art.map((a) => [a.id, a])), [art]);
   const { getArt, listVersions } = actions;
@@ -157,15 +164,23 @@ export function PostEditor({ postId, draft, revision, live, art: initialArt, act
       if (await saver.flush("previous")) setMessage({ ok: "Restored." });
     });
 
-  const publish = () => {
-    const question = live
-      ? "Publish these changes? The draft history is cleared."
-      : "Publish this post? Everyone can see it, and the draft history is cleared.";
+  /** `schedule`: "now", an ISO time, or nothing to keep the post's date. */
+  const publish = (schedule?: string) => {
+    const at = schedule && schedule !== "now" ? new Date(schedule).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "";
+    const question = at
+      ? `${scheduledFor ? "Move this post to" : "Schedule this post for"} ${at}? It appears on the site then, and the draft history is cleared.`
+      : schedule === "now"
+        ? "Publish this post now instead of at its scheduled time? The draft history is cleared."
+        : scheduledFor
+          ? "Save these changes to the scheduled post? It still goes live at its time, and the draft history is cleared."
+          : live
+            ? "Publish these changes? The draft history is cleared."
+            : "Publish this post? Everyone can see it, and the draft history is cleared.";
     if (!confirm(question)) return;
     void run(() =>
       saver.enqueue(async () => {
         const sent = saver.latest;
-        const result = await actions.publish(postId, sent, saver.revision);
+        const result = await actions.publish(postId, sent, saver.revision, schedule);
         if (result.content && result.revision) {
           // The server fills in the URL name and trims the title. Take that
           // over, unless something was typed in the meantime.
@@ -174,7 +189,8 @@ export function PostEditor({ postId, draft, revision, live, art: initialArt, act
             setContent(result.content);
           }
           saver.markSaved(result.content, result.revision);
-          setMessage({ ok: "Published." });
+          setMessage({ ok: at ? "Scheduled." : scheduledFor && !schedule ? "Saved to the scheduled post." : "Published." });
+          setScheduling(false);
         } else {
           if (result.revision) saver.markSaved(sent, result.revision);
           setMessage({ error: result.error ?? "Couldn't publish. Try again." });
@@ -184,10 +200,13 @@ export function PostEditor({ postId, draft, revision, live, art: initialArt, act
   };
 
   const unpublish = () => {
-    if (!confirm("Take this post off the site? It stays here as a draft.")) return;
+    const question = scheduledFor
+      ? "Unschedule this post? It stays here as a draft."
+      : "Take this post off the site? It stays here as a draft.";
+    if (!confirm(question)) return;
     void run(async () => {
       const result = await actions.unpublish(postId);
-      setMessage(result.error ? result : { ok: "Unpublished. It's a draft again." });
+      setMessage(result.error ? result : { ok: scheduledFor ? "Unscheduled. It's a draft again." : "Unpublished. It's a draft again." });
     });
   };
 
@@ -257,9 +276,37 @@ export function PostEditor({ postId, draft, revision, live, art: initialArt, act
           <button type="button" onClick={saveDraft} disabled={busy} className="btn-save">
             Save draft
           </button>
-          <button type="button" onClick={publish} disabled={busy || !differsFromLive} className="btn">
+          {!live && (
+            <button type="button" onClick={() => setScheduling(!scheduling)} disabled={busy} className="btn-secondary">
+              Schedule…
+            </button>
+          )}
+          <button type="button" onClick={() => publish()} disabled={busy || !differsFromLive} className="btn">
             {live ? "Publish changes" : "Publish"}
           </button>
+          {scheduling && (
+            <div className="flex basis-full flex-wrap items-center gap-x-3 gap-y-2">
+              <span>Go live at</span>
+              <DateTimeInput
+                defaultValue={scheduledFor}
+                onChange={setScheduleAt}
+                aria-label="Go live at"
+                className="field py-1"
+              />
+              <button
+                type="button"
+                onClick={() => scheduleAt && publish(scheduleAt)}
+                disabled={busy || !scheduleAt}
+                className="btn"
+              >
+                {scheduledFor ? "Move" : "Schedule"}
+              </button>
+              <button type="button" onClick={() => setScheduling(false)} className="underline">
+                Cancel
+              </button>
+              <span className="text-xs text-neutral-500">Your computer&apos;s time zone.</span>
+            </div>
+          )}
           <div role="alert" className="basis-full empty:hidden">
             {status.error && (
               <p className="text-red-700">
@@ -286,9 +333,30 @@ export function PostEditor({ postId, draft, revision, live, art: initialArt, act
           URL name (optional, made from the title if empty)
           <input value={content.slug} onChange={(e) => edit({ slug: e.target.value })} className="field" />
         </label>
+        {scheduledFor && (
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <span>
+              Scheduled to go live <LocalTime iso={scheduledFor} />.
+            </span>
+            <button type="button" onClick={() => publish("now")} disabled={busy} className="btn-secondary">
+              Publish now
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setScheduleAt(null);
+                setScheduling(true);
+              }}
+              disabled={busy}
+              className="btn-secondary"
+            >
+              Change time
+            </button>
+          </div>
+        )}
         {live && (
           <button type="button" onClick={unpublish} disabled={busy} className="btn-secondary self-start">
-            Unpublish
+            {scheduledFor ? "Unschedule" : "Unpublish"}
           </button>
         )}
       </section>

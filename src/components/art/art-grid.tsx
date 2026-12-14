@@ -58,12 +58,12 @@ function intoColumns(items: ArtItem[], count: number): ArtItem[][] {
 /** Room a caption and the gap take, as a share of a column's width (about 2rem on a ~15rem column). */
 const TILE_EXTRA = 0.12;
 
-/** `part` is its number in a story; `inSeries` links its page as opened from the series. */
-export function ArtTile({ item, part, inSeries }: { item: ArtItem; part?: number; inSeries?: boolean }) {
+/** `part` is its number in a story; `inSeries` (a series' slug) links its page as opened from that series. */
+export function ArtTile({ item, part, inSeries }: { item: ArtItem; part?: number; inSeries?: string }) {
   const caption = part ? `${part}. ${item.title || "Untitled"}` : item.title;
   const size = thumbSize(item);
   return (
-    <ViewerLink artId={item.id} href={inSeries ? artInSeriesHref(item.slug) : `/art/${item.slug}`} className="group block">
+    <ViewerLink artId={item.id} href={inSeries ? artInSeriesHref(item.slug, inSeries) : `/art/${item.slug}`} className="group block">
       {item.thumb_path && (
         <img
           src={mediaUrl(item.thumb_path)}

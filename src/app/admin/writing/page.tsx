@@ -1,7 +1,9 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { LocalTime } from "@/components/admin/local-time";
 import { NewSeriesForm } from "@/components/admin/new-series-form";
 import { requireAdmin } from "@/lib/auth";
+import { isScheduled } from "@/lib/publish-time";
 import { mediaUrl } from "@/lib/supabase/env";
 import { ImportForm } from "./import-form";
 import { NewPostForm } from "./new-post-form";
@@ -46,7 +48,7 @@ async function PostList() {
   const { supabase } = await requireAdmin();
   const { data: posts, error } = await supabase
     .from("posts")
-    .select("id, title, excerpt, published, updated_at, thumb_path")
+    .select("id, title, excerpt, published, published_at, updated_at, thumb_path")
     .order("updated_at", { ascending: false });
 
   if (error) return <p className="text-sm text-red-700">Couldn&apos;t load posts: {error.message}</p>;
@@ -70,7 +72,15 @@ async function PostList() {
                 {p.excerpt && <span className="block truncate text-sm text-neutral-500">{p.excerpt}</span>}
               </span>
             </span>
-            <span className="shrink-0 text-xs text-neutral-500">{p.published ? "Published" : "Draft"}</span>
+            <span className="shrink-0 text-xs text-neutral-500">{isScheduled(p) ? (
+                <>
+                  Scheduled for <LocalTime iso={p.published_at} />
+                </>
+              ) : p.published ? (
+                "Published"
+              ) : (
+                "Draft"
+              )}</span>
           </Link>
         </li>
       ))}

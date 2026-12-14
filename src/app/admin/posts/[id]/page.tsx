@@ -2,16 +2,19 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ConfirmDelete } from "@/components/admin/confirm-delete";
+import { LocalTime } from "@/components/admin/local-time";
+import { SeriesMembership } from "@/components/admin/series-membership";
 import { ThumbnailField } from "@/components/admin/thumbnail-field";
 import { PostBody } from "@/components/post-body";
 import { PostImage } from "@/components/post-image";
 import { requireAdmin } from "@/lib/auth";
 import { cleanContent, type PostContent } from "@/lib/post-doc";
+import { isScheduled } from "@/lib/publish-time";
+import { ITEM_SERIES, seriesOfAdmin } from "@/lib/series-admin";
 import { getThumbnailOptions } from "@/lib/thumbnails";
 import { deletePost, removePostImage, resyncPost, setPostImage, setPostImageFrom } from "../actions";
 import { getArtChoices, getVersion, listVersions, publishPost, saveDraft, unpublishPost } from "../editor-actions";
 import { PostEditor } from "./post-editor";
-import { PostSeriesField } from "./post-series-field";
 import { PostSettingsForm } from "./post-settings-form";
 
 export default function EditPostPage({ params }: PageProps<"/admin/posts/[id]">) {
@@ -28,7 +31,7 @@ async function EditPost({ params }: { params: Promise<{ id: string }> }) {
   const { data: post } = await supabase
     .from("posts")
     .select(
-      "id, title, slug, excerpt, published, content_html, source_doc_id, synced_at, image_path, thumb_path, image_width, image_height, body, series_id",
+      `id, title, slug, excerpt, published, published_at, content_html, source_doc_id, synced_at, image_path, thumb_path, image_width, image_height, body, ${ITEM_SERIES}`,
     )
     .eq("id", id)
     .maybeSingle();
@@ -47,7 +50,11 @@ async function EditPost({ params }: { params: Promise<{ id: string }> }) {
       <div className="flex items-center justify-between gap-4 text-sm">
         <Link href="/admin/writing" className="text-neutral-500 hover:text-neutral-900">← All posts</Link>
         <div className="flex items-center gap-5">
-          {post.published ? (
+          {isScheduled(post) ? (
+            <span className="text-neutral-500">
+              Goes live <LocalTime iso={post.published_at!} />
+            </span>
+          ) : post.published ? (
             <Link href={`/writing/${post.slug}`} className="underline">View on site</Link>
           ) : (
             <span className="text-neutral-500">Draft</span>
@@ -74,13 +81,14 @@ async function EditPost({ params }: { params: Promise<{ id: string }> }) {
         remove={removePostImage.bind(null, post.id)}
       />
 
-      <PostSeriesField postId={post.id} currentId={post.series_id} series={series ?? []} />
+      <SeriesMembership item={{ kind: "post", id: post.id }} current={seriesOfAdmin(post.series_items)} series={series ?? []} />
 
       {draft ? (
         <PostEditor
           postId={post.id}
           draft={cleanContent(draft as unknown as PostContent)}
           revision={draft.revision}
+          scheduledFor={isScheduled(post) ? post.published_at : null}
           live={post.published ? cleanContent({ ...post, excerpt: post.excerpt ?? "" } as PostContent) : null}
           art={await getArtChoices()}
           actions={{

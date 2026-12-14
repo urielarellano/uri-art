@@ -29,7 +29,7 @@ export async function deleteUploadedCover(supabase: SupabaseClient, path: string
 
 /** Art and posts with a picture that a post could use, newest first. */
 export async function getThumbnailOptions(supabase: SupabaseClient, exceptPostId: string): Promise<LibraryItem[]> {
-  const fields = "id, title, thumb_path, published, created_at, series(title)";
+  const fields = "id, title, thumb_path, published, created_at, series_items(series(title))";
   const [art, posts] = await Promise.all([
     supabase
       .from("artworks")

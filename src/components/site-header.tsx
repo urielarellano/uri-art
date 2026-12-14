@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AdminLink } from "./admin-link";
 import { NavLink } from "./nav-link";
+import { SurpriseButton } from "./surprise-button";
 import { ThemeToggle } from "./theme-toggle";
 
 const NAV = [
@@ -26,6 +27,7 @@ export function SiteHeader() {
           </NavLink>
         ))}
         <AdminLink />
+        <SurpriseButton />
         <ThemeToggle />
       </nav>
     </header>

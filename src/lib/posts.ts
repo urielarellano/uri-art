@@ -2,6 +2,8 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { cleanDoc, type PostDoc } from "@/lib/post-doc";
 import { createPublicClient } from "@/lib/supabase/public";
+import { refreshAtNextScheduledPost } from "@/lib/scheduled";
+import { SERIES_OF, seriesOf, type SeriesRef } from "@/lib/art";
 
 /**
  * Public reads of published posts. Cached, and refreshed whenever a post is
@@ -26,14 +28,15 @@ export type Post = PostSummary & {
   image_path: string | null;
   image_width: number | null;
   image_height: number | null;
-  /** Null if it has none, or if the series is hidden. */
-  series: { slug: string } | null;
+  /** Its published series, the one it joined first first. */
+  series: SeriesRef[];
 };
 
 export async function getPostPage(page: number): Promise<{ posts: PostSummary[]; totalPages: number }> {
   "use cache";
   cacheTag("posts");
   cacheLife("days");
+  await refreshAtNextScheduledPost();
 
   const supabase = createPublicClient();
   const from = (page - 1) * POSTS_PER_PAGE;
@@ -63,25 +66,27 @@ export async function getPostBySlug(slug: string): Promise<Post | null> {
   "use cache";
   cacheTag("posts", "art"); // Series changes refresh "art".
   cacheLife("days");
+  await refreshAtNextScheduledPost();
 
   const { data, error } = await createPublicClient()
     .from("posts")
     .select(
-      "id, title, slug, excerpt, published_at, thumb_path, content_html, image_path, image_width, image_height, body, series(slug, published)",
+      `id, title, slug, excerpt, published_at, thumb_path, content_html, image_path, image_width, image_height, body, ${SERIES_OF}`,
     )
     .eq("published", true)
     .eq("slug", slug)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) return null;
-  const series = data.series as unknown as { slug: string; published: boolean } | null;
-  return { ...data, body: data.body ? cleanDoc(data.body) : null, series: series?.published ? series : null };
+  const { series_items, ...post } = data;
+  return { ...post, body: post.body ? cleanDoc(post.body) : null, series: seriesOf(series_items) };
 }
 
 export async function getPublishedSlugs(): Promise<string[]> {
   "use cache";
   cacheTag("posts");
   cacheLife("days");
+  await refreshAtNextScheduledPost();
 
   const { data, error } = await createPublicClient().from("posts").select("slug").eq("published", true);
   if (error) throw new Error(error.message);
@@ -103,6 +108,7 @@ export async function getPostNeighbors(
   "use cache";
   cacheTag("posts");
   cacheLife("days");
+  await refreshAtNextScheduledPost();
 
   if (!post.published_at) return { newer: null, older: null };
   const supabase = createPublicClient();

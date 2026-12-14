@@ -37,10 +37,6 @@ export function AddToSeries({ seriesId, options }: { seriesId: string; options: 
           title="Add to this series"
           action="Add to series"
           items={options}
-          note={(picked) => {
-            const moving = picked.filter((p) => p.series).length;
-            return moving > 0 && `${moving} of these will move here from the series ${moving === 1 ? "it's" : "they're"} in now.`;
-          }}
           onPick={add}
           onClose={() => setOpen(false)}
         />

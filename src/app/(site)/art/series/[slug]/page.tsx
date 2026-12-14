@@ -59,11 +59,11 @@ async function Content({ params }: { params: PageProps<"/art/series/[slug]">["pa
           <p className="mt-4 whitespace-pre-line leading-relaxed text-neutral-600">{series.description}</p>
         )}
         {isStory && entries.length > 0 && (
-          <Link href={entryHref(entries[0])} className="btn mt-6">Start reading</Link>
+          <Link href={entryHref(entries[0], series.slug)} className="btn mt-6">Start reading</Link>
         )}
       </header>
       <div className="mt-14">
-        <SeriesGrid entries={entries} isStory={isStory} />
+        <SeriesGrid entries={entries} isStory={isStory} slug={series.slug} />
       </div>
     </main>
   );

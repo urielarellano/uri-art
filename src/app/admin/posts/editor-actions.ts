@@ -8,7 +8,8 @@ import type { Keep, SaveResult } from "@/lib/draft-saver";
 import { toLibraryItem, type LibraryItem } from "@/lib/library";
 import { artIdsIn, cleanContent, countWords, isEmptyContent, sameContent, type PostContent } from "@/lib/post-doc";
 import { RESERVED_SLUGS, uniquePostSlug } from "@/lib/post-slug";
-import { seriesFromForm } from "@/lib/series-admin";
+import { choosePublishedAt } from "@/lib/publish-time";
+import { joinSeries, seriesFromForm } from "@/lib/series-admin";
 import { slugify } from "@/lib/slug";
 
 /**
@@ -44,7 +45,7 @@ export async function createPost(_prev: { error?: string }, formData: FormData):
   const body = { type: "doc", content: [] };
   const { data: post, error } = await supabase
     .from("posts")
-    .insert({ title: "", slug: await uniquePostSlug(supabase, "untitled"), body, series_id: seriesId })
+    .insert({ title: "", slug: await uniquePostSlug(supabase, "untitled"), body })
     .select("id")
     .single();
   if (error) return { error: error.message };
@@ -52,6 +53,11 @@ export async function createPost(_prev: { error?: string }, formData: FormData):
   if (draftError) {
     await supabase.from("posts").delete().eq("id", post.id);
     return { error: draftError.message };
+  }
+  const joined = seriesId ? await joinSeries(supabase, seriesId, "post", [post.id]) : {};
+  if (joined.error) {
+    await supabase.from("posts").delete().eq("id", post.id);
+    return { error: joined.error };
   }
   if (seriesId) updateTag("art");
   redirect(`/admin/posts/${post.id}`);
@@ -64,7 +70,16 @@ export async function saveDraft(postId: string, input: PostContent, revision: nu
   return writeDraft(admin.supabase, postId, cleanContent(input), revision, keep);
 }
 
-export async function publishPost(postId: string, input: PostContent, revision: number): Promise<PublishResult> {
+/**
+ * `schedule`: "now" to go live right away, an ISO time to go live then, or
+ * nothing to keep the post's date (see lib/publish-time.ts).
+ */
+export async function publishPost(
+  postId: string,
+  input: PostContent,
+  revision: number,
+  schedule?: string | null,
+): Promise<PublishResult> {
   const admin = await getAdmin();
   if (!admin) return { error: LOGGED_OUT };
   const { supabase } = admin;
@@ -83,7 +98,9 @@ export async function publishPost(postId: string, input: PostContent, revision: 
   }
   if (!content.title) return { revision: saved.revision, error: "Give the post a title before publishing." };
 
-  const { data: post } = await supabase.from("posts").select("slug, published_at").eq("id", postId).single();
+  const { data: post } = await supabase.from("posts").select("slug, published, published_at").eq("id", postId).single();
+  const when = choosePublishedAt(post, schedule);
+  if (when.error !== undefined) return { revision: saved.revision, error: when.error };
   if (content.slug.trim()) content.slug = slugify(content.slug);
   else if (post?.published_at) content.slug = post.slug;
   else content.slug = await uniquePostSlug(supabase, slugify(content.title));
@@ -105,7 +122,7 @@ export async function publishPost(postId: string, input: PostContent, revision: 
       excerpt: content.excerpt || null,
       body: content.body,
       published: true,
-      published_at: post?.published_at ?? now,
+      published_at: when.at,
       updated_at: now,
     })
     .eq("id", postId);
@@ -168,7 +185,7 @@ export async function getArtChoices(): Promise<ArtChoice[]> {
   const { data, error } = await supabase
     .from("artworks")
     .select(
-      "id, title, image_path, thumb_path, image_width, image_height, published, created_at, category, made_on, series(title)",
+      "id, title, image_path, thumb_path, image_width, image_height, published, created_at, category, made_on, series_items(series(title))",
     )
     .order("created_at", { ascending: false });
   if (error) throw new Error(error.message);

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ConfirmDelete } from "@/components/admin/confirm-delete";
 import { ThumbnailField } from "@/components/admin/thumbnail-field";
 import { requireAdmin } from "@/lib/auth";
-import { toLibraryItem } from "@/lib/library";
+import { LIBRARY_SERIES, toLibraryItem } from "@/lib/library";
 import { inSeriesOrder } from "@/lib/series";
 import { deleteSeries } from "../../art/actions";
 import { removeSeriesCover, setSeriesCoverFrom, uploadSeriesCover } from "../actions";
@@ -24,22 +24,31 @@ async function SeriesEditor({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { supabase } = await requireAdmin();
   // All art and posts: the ones in this series are listed, the rest can be added.
-  const fields = "id, title, thumb_path, published, created_at, series_id, series_position, series_pinned, series(title)";
-  const [{ data: series }, art, posts] = await Promise.all([
+  const fields = `id, title, thumb_path, published, created_at, ${LIBRARY_SERIES}`;
+  const [{ data: series }, members, art, posts] = await Promise.all([
     supabase.from("series").select("id, title, slug, description, published, cover_path, is_story").eq("id", id).maybeSingle(),
+    supabase.from("series_items").select("artwork_id, post_id, position, pinned").eq("series_id", id),
     supabase.from("artworks").select(`${fields}, category, made_on`).order("created_at", { ascending: false }),
     supabase.from("posts").select(`${fields}, published_at`).order("created_at", { ascending: false }),
   ]);
   if (!series) notFound();
-  const loadError = art.error ?? posts.error;
+  const loadError = members.error ?? art.error ?? posts.error;
   if (loadError) return <p className="text-sm text-red-700">Couldn&apos;t load this series: {loadError.message}</p>;
 
   const all = [
     ...(art.data ?? []).map((a) => ({ ...a, kind: "art" as const })),
     ...(posts.data ?? []).map((p) => ({ ...p, kind: "post" as const })),
   ];
-  const items = inSeriesOrder(all.filter((i) => i.series_id === id), series.is_story);
-  const options = all.filter((i) => i.series_id !== id).map((i) => toLibraryItem(i.kind, i));
+  // Its place and pin in this series.
+  const place = new Map((members.data ?? []).map((m) => [m.artwork_id ?? m.post_id, m]));
+  const items = inSeriesOrder(
+    all.flatMap((i) => {
+      const m = place.get(i.id);
+      return m ? [{ ...i, series_position: m.position, series_pinned: m.pinned }] : [];
+    }),
+    series.is_story,
+  );
+  const options = all.filter((i) => !place.has(i.id)).map((i) => toLibraryItem(i.kind, i));
   // This series' own items first: the likeliest thumbnails.
   const withPicture = [...items.map((i) => toLibraryItem(i.kind, i)), ...options].filter((i) => i.thumb_path);
 
@@ -56,7 +65,7 @@ async function SeriesEditor({ params }: { params: Promise<{ id: string }> }) {
           <ConfirmDelete
             action={deleteSeries.bind(null, series.id)}
             label="Delete series"
-            confirmText="Are you sure you want to delete this series? The art and posts in it are kept; they just won't be in a series anymore."
+            confirmText="Are you sure you want to delete this series? The art and posts in it are kept, and stay in any other series they're in."
           />
         </div>
       </div>

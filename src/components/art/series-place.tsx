@@ -1,13 +1,33 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { Chevron } from "@/components/chevron";
+import { ChooseSeries, SeriesChoice } from "@/components/from-series";
 import { entryHref, type SeriesEntry, type SeriesPlace } from "@/lib/art";
 import { mediaUrl } from "@/lib/supabase/env";
 
 /**
- * The series an artwork or writing is in, at the bottom of its page: the top
- * opens the series, the bottom goes to its previous or next item.
+ * The bottom of a page in one or more series: the card of the series it was
+ * opened from (else the one it joined first), and "Also in" with the others.
  */
-export function SeriesCard({ place: { series, index }, className = "mt-16" }: { place: SeriesPlace; className?: string }) {
+export function SeriesSection({ places, className }: { places: SeriesPlace[]; className: string }) {
+  if (!places.length) return null;
+  const series = places.map((p) => ({ slug: p.series.slug, title: p.series.title }));
+  const cards = places.map((p) => <SeriesCard key={p.series.slug} place={p} />);
+  return (
+    <div className={className}>
+      {/* Before the URL is known (first load of a prerendered page): the first series. */}
+      <Suspense fallback={<SeriesChoice series={series} cards={cards} index={0} />}>
+        <ChooseSeries series={series} cards={cards} />
+      </Suspense>
+    </div>
+  );
+}
+
+/**
+ * One series of an artwork or writing: the top opens the series, the bottom
+ * goes to its previous or next item (as opened from this series).
+ */
+export function SeriesCard({ place: { series, index }, className = "" }: { place: SeriesPlace; className?: string }) {
   const previous = series.entries[index - 1];
   const next = series.entries[index + 1];
   return (
@@ -28,18 +48,18 @@ export function SeriesCard({ place: { series, index }, className = "mt-16" }: { 
       </Link>
       {(previous || next) && (
         <div className="grid grid-cols-2 gap-4 border-t border-neutral-200 p-3">
-          <EntryStep entry={previous} direction="left" />
-          <EntryStep entry={next} direction="right" />
+          <EntryStep entry={previous} seriesSlug={series.slug} direction="left" />
+          <EntryStep entry={next} seriesSlug={series.slug} direction="right" />
         </div>
       )}
     </section>
   );
 }
 
-function EntryStep({ entry, direction }: { entry: SeriesEntry | undefined; direction: "left" | "right" }) {
+function EntryStep({ entry, seriesSlug, direction }: { entry: SeriesEntry | undefined; seriesSlug: string; direction: "left" | "right" }) {
   if (!entry) return <span />;
   return (
-    <Step href={entryHref(entry)} label={direction === "left" ? "Previous" : "Next"} title={entry.title} direction={direction} />
+    <Step href={entryHref(entry, seriesSlug)} label={direction === "left" ? "Previous" : "Next"} title={entry.title} direction={direction} />
   );
 }
 

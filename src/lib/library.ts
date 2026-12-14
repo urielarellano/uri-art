@@ -7,8 +7,8 @@ export type PickItem = {
   published: boolean;
   /** Null for posts and series. */
   category: "finished" | "sketch" | null;
-  /** Name of the series it's in (null for a series itself). */
-  series: string | null;
+  /** Names of the series it's in (none for a series itself). */
+  series: string[];
   /** Art: date made, or uploaded if that's not set. Posts: date published, or started. */
   date: string;
 };
@@ -25,12 +25,22 @@ type Row = {
   category?: string;
   made_on?: string | null;
   published_at?: string | null;
-  /** One row at most, but the database client types it as a list. */
-  series: unknown;
+  /** From LIBRARY_SERIES. */
+  series_items?: unknown;
 };
 
+/** Select this with an artwork or post to get the names of its series. */
+export const LIBRARY_SERIES = "series_items(series(title))";
+
+/** Series names from LIBRARY_SERIES. */
+export function seriesNames(rows: unknown): string[] {
+  return ((rows ?? []) as { series: unknown }[]).flatMap((row) => {
+    const series = (Array.isArray(row.series) ? row.series[0] : row.series) as { title: string } | null | undefined;
+    return series ? [series.title] : [];
+  });
+}
+
 export function toLibraryItem(kind: LibraryItem["kind"], row: Row): LibraryItem {
-  const series = (Array.isArray(row.series) ? row.series[0] : row.series) as { title: string } | null | undefined;
   return {
     kind,
     id: row.id,
@@ -38,7 +48,7 @@ export function toLibraryItem(kind: LibraryItem["kind"], row: Row): LibraryItem 
     thumb_path: row.thumb_path,
     published: row.published,
     category: kind === "post" ? null : row.category === "sketch" ? "sketch" : "finished",
-    series: series?.title ?? null,
+    series: seriesNames(row.series_items),
     date: row.made_on ?? row.published_at ?? row.created_at,
   };
 }
@@ -62,7 +72,7 @@ export function filterLibrary<T extends PickItem>(items: T[], { search, type, se
     (item) =>
       (item.title || "Untitled").toLowerCase().includes(query) &&
       (type === "all" || item.kind === type || item.category === type) &&
-      (!series || (series === "none" ? !item.series : series === `in:${item.series}`)) &&
+      (!series || (series === "none" ? !item.series.length : item.series.some((name) => series === `in:${name}`))) &&
       (!month || monthOf(item) === month),
   );
 }
@@ -76,7 +86,7 @@ export function seriesToPickItem(row: { id: string; title: string; cover_path: s
     thumb_path: row.cover_path,
     published: row.published,
     category: null,
-    series: null,
+    series: [],
     date: row.created_at,
   };
 }

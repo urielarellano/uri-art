@@ -33,8 +33,9 @@ export async function saveCurrent(_prev: ActionState, formData: FormData): Promi
     ({ error } = await supabase.from("current_note").update({ ...fields, post_id: link.post_id }).eq("id", 1));
   }
   if (error) return { error: error.message };
+  const logProblem = await logToday(supabase);
   updateTag("home");
-  return { message: "Saved. The home page is updated." };
+  return logProblem ? { error: `Saved, but ${logProblem[0].toLowerCase()}${logProblem.slice(1)}` } : { message: "Saved. The home page and today's Now log entry are updated." };
 }
 
 /** The home box only uses the large version; the thumbnail is deleted right away. */
@@ -54,6 +55,8 @@ export async function setCurrentImage(image: UploadedImage): Promise<{ error?: s
     })
     .eq("id", 1);
   if (error) return { error: error.message };
+  // Today's entry takes the new image first, so the old file can go if nothing else uses it.
+  await logToday(supabase);
   await removeHomeFiles(supabase, [image.thumbPath, old?.image_path]);
   updateTag("home");
   return {};
@@ -63,16 +66,86 @@ export async function removeCurrentImage(): Promise<void> {
   const { supabase } = await requireAdmin();
   const { data: old } = await supabase.from("current_note").select("image_path").eq("id", 1).single();
   await supabase.from("current_note").update({ image_path: null, image_width: null, image_height: null }).eq("id", 1);
+  await logToday(supabase);
   await removeHomeFiles(supabase, [old?.image_path]);
   updateTag("home");
 }
 
-async function removeHomeFiles(
-  supabase: Awaited<ReturnType<typeof requireAdmin>>["supabase"],
-  paths: (string | null | undefined)[],
-) {
-  const safe = paths.filter((p): p is string => isUploadedImagePath(p, "home"));
-  if (safe.length) await supabase.storage.from(MEDIA_BUCKET).remove(safe);
+type Supabase = Awaited<ReturnType<typeof requireAdmin>>["supabase"];
+
+/**
+ * Delete uploaded home images, except any still shown: the current thing and
+ * Now log entries can share one image (an entry keeps the image it had).
+ */
+async function removeHomeFiles(supabase: Supabase, paths: (string | null | undefined)[]) {
+  const candidates = paths.filter((p): p is string => isUploadedImagePath(p, "home"));
+  if (!candidates.length) return;
+  const [current, log] = await Promise.all([
+    supabase.from("current_note").select("image_path").in("image_path", candidates),
+    supabase.from("now_entries").select("image_path").in("image_path", candidates),
+  ]);
+  // When unsure whether a file is used, keep it. (A missing Now log table just means no entries.)
+  const noLogTable = log.error?.code === "42P01" || log.error?.code === "PGRST205";
+  if (current.error || (log.error && !noLogTable)) return;
+  const used = new Set([...(current.data ?? []), ...(log.data ?? [])].map((r) => r.image_path));
+  const unused = candidates.filter((p) => !used.has(p));
+  if (unused.length) await supabase.storage.from(MEDIA_BUCKET).remove(unused);
+}
+
+/**
+ * Keep the Now log in step with the current thing: every save updates today's
+ * entry (UTC day, like dates on the site), or starts it with the first save of
+ * the day. Earlier days' entries are never touched. An emptied current thing
+ * drops today's entry, and a save that changed nothing since the newest entry
+ * adds none. Returns a note if the log couldn't be updated.
+ */
+async function logToday(supabase: Supabase): Promise<string | undefined> {
+  const { data: note, error } = await supabase.from("current_note").select("*").eq("id", 1).single();
+  if (error) return `The Now log wasn't updated: ${error.message}`;
+  const dayStart = new Date().toISOString().slice(0, 10) + "T00:00:00Z";
+  // The newest entry: today's, if there is one.
+  const { data: latest, error: readError } = await supabase
+    .from("now_entries")
+    .select("id, created_at, title, body, image_path, image_width, image_height, post_id, artwork_id, series_id, link_label")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const today = latest && new Date(latest.created_at).getTime() >= new Date(dayStart).getTime() ? latest : null;
+  // Before supabase/add-now-log.sql has been run there's no log to keep.
+  if (readError) return readError.code === "42P01" || readError.code === "PGRST205" ? undefined : `The Now log wasn't updated: ${readError.message}`;
+
+  const empty = !note.title && !note.body && !note.image_path;
+  const entry = {
+    title: note.title ?? "",
+    body: note.body ?? "",
+    image_path: note.image_path,
+    image_width: note.image_width,
+    image_height: note.image_height,
+    post_id: note.post_id ?? null,
+    artwork_id: note.artwork_id ?? null,
+    series_id: note.series_id ?? null,
+    link_label: note.link_label ?? "",
+  };
+  // Saved again without changes on a later day: nothing new to log.
+  if (!today && latest && (Object.keys(entry) as (keyof typeof entry)[]).every((k) => latest[k] === entry[k])) return;
+  const result = today
+    ? empty
+      ? await supabase.from("now_entries").delete().eq("id", today.id)
+      : await supabase.from("now_entries").update(entry).eq("id", today.id)
+    : empty
+      ? null
+      : await supabase.from("now_entries").insert(entry);
+  if (result?.error) return `The Now log wasn't updated: ${result.error.message}`;
+}
+
+/** Remove one Now log entry (and its image, unless something else still shows it). */
+export async function deleteNowEntry(id: string): Promise<void> {
+  const { supabase } = await requireAdmin();
+  const { data: entry } = await supabase.from("now_entries").select("image_path").eq("id", id).maybeSingle();
+  const { error } = await supabase.from("now_entries").delete().eq("id", id);
+  if (error) throw new Error(error.message);
+  await removeHomeFiles(supabase, [entry?.image_path]);
+  updateTag("home");
 }
 
 /** At most this many emojis (the row wraps onto a second line on phones). */

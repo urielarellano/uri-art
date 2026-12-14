@@ -5,7 +5,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { CATEGORY_LABEL, CATEGORY_PATH } from "@/components/art/category-page";
 import { BackToSection } from "@/components/art/section-memory";
 import { ArtViewer, ViewerLink } from "@/components/art/art-viewer";
-import { NewerOlderBar, SeriesCard } from "@/components/art/series-place";
+import { NewerOlderBar, SeriesSection } from "@/components/art/series-place";
 import { Reactions } from "@/components/reactions";
 import { getReactionEmojis } from "@/lib/reactions";
 import { UnlessFromSeries } from "@/components/from-series";
@@ -15,7 +15,7 @@ import {
   getArtSlugs,
   getArtworkBySlug,
   getNeighbors,
-  getSeriesPlace,
+  getSeriesPlaces,
   toSeriesViewerItems,
   toViewerItems,
   type Artwork,
@@ -59,9 +59,9 @@ async function Content({ params }: { params: PageProps<"/art/[slug]">["params"] 
   if (slug !== slug.toLowerCase()) permanentRedirect(`/art/${slug.toLowerCase()}`);
   const art = await getArtworkBySlug(slug);
   if (!art) notFound();
-  const [place, neighbors, emojis] = await Promise.all([getSeriesPlace(art), getNeighbors(art), getReactionEmojis()]);
+  const [places, neighbors, emojis] = await Promise.all([getSeriesPlaces(art), getNeighbors(art), getReactionEmojis()]);
   const afterReactions = emojis.length ? "mt-8" : "mt-16";
-  const viewerItems = await viewerItemsFor(art, place);
+  const viewerItems = await viewerItemsFor(art, places[0] ?? null);
 
   return (
     <main className="mx-auto w-full max-w-6xl px-6 py-8">
@@ -112,9 +112,9 @@ async function Content({ params }: { params: PageProps<"/art/[slug]">["params"] 
       )}
 
       {/* Like writing: the series card always; Newer/Older too, unless it was opened from the series. */}
-      {place ? (
+      {places.length ? (
         <>
-          <SeriesCard place={place} className={afterReactions} />
+          <SeriesSection places={places} className={afterReactions} />
           {/* Before the URL is known (first load of a prerendered page), Newer/Older shows. */}
           <Suspense fallback={<NewerOlder {...neighbors} className="mt-8" />}>
             <UnlessFromSeries>
@@ -133,12 +133,13 @@ async function Content({ params }: { params: PageProps<"/art/[slug]">["params"] 
 }
 
 /**
- * What "click to enlarge" browses: the whole collection it's in, or all art if
- * it's in no series. In a story only this piece, so nobody skips ahead.
+ * What "click to enlarge" browses: the whole collection it's in (the series it
+ * joined first), or all art if it's in no series. In a story only this piece, so
+ * nobody skips ahead.
  */
 async function viewerItemsFor(art: Artwork, place: SeriesPlace | null) {
   if (!place) return toViewerItems(await getAllArt());
-  return place.series.isStory ? toViewerItems([art]) : toSeriesViewerItems(place.series.entries);
+  return place.series.isStory ? toViewerItems([art]) : toSeriesViewerItems(place.series.entries, place.series.slug);
 }
 
 type NeighborsProps = Awaited<ReturnType<typeof getNeighbors>> & { className: string };

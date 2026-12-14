@@ -23,15 +23,21 @@ export function ContactForm() {
         </label>
       </div>
       <label className="flex flex-col gap-1 text-sm">
-        Your name (optional)
-        <input name="name" autoComplete="name" maxLength={200} className="field" />
+        <span>
+          Your name <span className="text-neutral-500">(required)</span>
+        </span>
+        <input name="name" required autoComplete="name" maxLength={200} className="field" />
       </label>
       <label className="flex flex-col gap-1 text-sm">
-        Your email
+        <span>
+          Your email <span className="text-neutral-500">(required)</span>
+        </span>
         <input name="email" type="email" required autoComplete="email" maxLength={320} className="field" />
       </label>
       <label className="flex flex-col gap-1 text-sm">
-        Message
+        <span>
+          Message <span className="text-neutral-500">(required)</span>
+        </span>
         <textarea name="message" required rows={6} maxLength={5000} className="field" />
       </label>
       {state.error && <p className="text-sm text-red-700">{state.error}</p>}
