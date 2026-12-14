@@ -32,11 +32,28 @@ export default async function Home() {
           <ul className="flex flex-col gap-5">
             {writing.posts.slice(0, 3).map((post) => (
               <li key={post.id}>
-                <Link href={`/writing/${post.slug}`} className="group block">
-                  <span className="group-hover:underline group-hover:underline-offset-4">{post.title}</span>
-                  {post.published_at && (
-                    <span className="ml-3 text-sm text-neutral-500">{formatPostDate(post.published_at)}</span>
+                <Link href={`/writing/${post.slug}`} className="group flex items-center gap-4">
+                  {post.thumb_path ? (
+                    <img
+                      src={mediaUrl(post.thumb_path)}
+                      alt=""
+                      loading="lazy"
+                      className="h-16 w-16 shrink-0 bg-neutral-100 object-cover transition-opacity group-hover:opacity-85"
+                    />
+                  ) : (
+                    // Same size as a thumbnail, so all the titles line up.
+                    <span aria-hidden="true" className="flex h-16 w-16 shrink-0 items-center justify-center bg-neutral-100 text-neutral-400">
+                      <svg viewBox="0 0 16 16" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M9.5 1.5H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V5L9.5 1.5ZM9.5 1.5V5H13M5.5 8h5M5.5 11h5" />
+                      </svg>
+                    </span>
                   )}
+                  <span className="min-w-0">
+                    <span className="group-hover:underline group-hover:underline-offset-4">{post.title}</span>
+                    {post.published_at && (
+                      <span className="ml-3 text-sm text-neutral-500">{formatPostDate(post.published_at)}</span>
+                    )}
+                  </span>
                 </Link>
               </li>
             ))}
