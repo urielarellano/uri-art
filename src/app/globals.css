@@ -1,11 +1,97 @@
 @import "tailwindcss";
 
-/* Site colors. Change these when the site gets its own personality. */
+/*
+ * Site colors, light mode: a warm off-white page. "White" (form fields, the
+ * editor's toolbar) is the page color too, so nothing shows as a brighter
+ * strip, and the lightest greys are a touch warm and darker than the page,
+ * so hover areas, picture placeholders and lines still show.
+ * To change the background, change --background and --color-white together,
+ * then check the 50-200 greys still stand out a little from it.
+ */
 :root {
-  --background: #ffffff;
+  --background: #faf9f6;
   --foreground: #171717;
   --muted: #737373;
-  --line: #e5e5e5;
+  --line: #e4e2dd;
+
+  --color-white: #faf9f6;
+  --color-neutral-50: #f2f1ec;  /* hover backgrounds */
+  --color-neutral-100: #eeece7; /* picture placeholders */
+  --color-neutral-200: #e4e2dd; /* lines */
+}
+
+/*
+ * Dark mode: the `dark` class on <html> (see lib/theme.ts). Instead of a
+ * dark: variant on every element, the colors the site uses are swapped here:
+ * "white" becomes the dark grey background, and the grey scale flips, so dark
+ * text turns light and light lines turn dark. Grey text gets the matching
+ * lighter grey, keeping about the same contrast as in light mode.
+ * To change the dark background, change --background and --color-white
+ * together, then check the 50-200 greys (hover areas, placeholders, lines)
+ * still stand out a little from it.
+ */
+html.dark {
+  color-scheme: dark; /* native form controls and scrollbars go dark too */
+  --background: #1f1f1f;
+  --foreground: #ececec;
+  --muted: #9e9e9e;
+  --line: #3a3a3a;
+
+  --color-white: #1f1f1f;
+  --color-neutral-50: #2a2a2a;  /* hover backgrounds */
+  --color-neutral-100: #2e2e2e; /* picture placeholders */
+  --color-neutral-200: #3a3a3a; /* lines */
+  --color-neutral-300: #525252; /* field borders, faint icons */
+  --color-neutral-400: #737373;
+  --color-neutral-500: #9e9e9e; /* secondary text */
+  --color-neutral-600: #b4b4b4;
+  --color-neutral-700: #cccccc;
+  --color-neutral-800: #dddddd;
+  --color-neutral-900: #ececec; /* main text, solid buttons */
+  --color-neutral-950: #f5f5f5;
+
+  /* Messages: the light shades read better on dark. */
+  --color-red-700: #f87171;
+  --color-amber-700: #fbbf24;
+  --color-amber-600: #b45309;
+  --color-amber-50: #33270f;
+  --color-green-700: #4ade80;
+  --color-green-800: #22c55e;
+}
+
+/*
+ * While switching modes (lib/theme.ts adds this class for a moment), every
+ * color eases over to its new value instead of jumping, which is gentler on
+ * the eyes. Only during the switch, so hovers keep their usual speed.
+ * Keep the duration in step with THEME_FADE_MS.
+ */
+html.theme-fading,
+html.theme-fading *,
+html.theme-fading *::before,
+html.theme-fading *::after {
+  /* transform and opacity: the sun/moon icon spins and fades at the same time. */
+  transition-property: background-color, color, border-color, outline-color, text-decoration-color, fill, stroke, transform, opacity !important;
+  transition-duration: 200ms !important;
+  transition-timing-function: ease-in-out !important;
+  transition-delay: 0s !important;
+}
+
+/* The full-screen art viewer is dark in both modes, so it keeps Tailwind's own colors. */
+.lightbox,
+html.dark .lightbox {
+  color-scheme: light;
+  --color-white: #fff;
+  --color-neutral-50: oklch(98.5% 0 0);
+  --color-neutral-100: oklch(97% 0 0);
+  --color-neutral-200: oklch(92.2% 0 0);
+  --color-neutral-300: oklch(87% 0 0);
+  --color-neutral-400: oklch(70.8% 0 0);
+  --color-neutral-500: oklch(55.6% 0 0);
+  --color-neutral-600: oklch(43.9% 0 0);
+  --color-neutral-700: oklch(37.1% 0 0);
+  --color-neutral-800: oklch(26.9% 0 0);
+  --color-neutral-900: oklch(20.5% 0 0);
+  --color-neutral-950: oklch(14.5% 0 0);
 }
 
 @theme inline {

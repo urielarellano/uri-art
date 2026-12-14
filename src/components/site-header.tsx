@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AdminLink } from "./admin-link";
 import { NavLink } from "./nav-link";
+import { ThemeToggle } from "./theme-toggle";
 
 const NAV = [
   { href: "/art", label: "Art" },
@@ -25,6 +26,7 @@ export function SiteHeader() {
           </NavLink>
         ))}
         <AdminLink />
+        <ThemeToggle />
       </nav>
     </header>
   );

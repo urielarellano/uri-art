@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { signOut } from "@/app/login/actions";
 import { NavLink } from "@/components/nav-link";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export const metadata: Metadata = { title: "Admin", robots: { index: false } };
 
@@ -52,9 +53,12 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
             ))}
           </nav>
           <Link href="/" className="text-neutral-500 hover:text-neutral-900">View site</Link>
-          <form action={signOut} className="ml-auto">
-            <button type="submit" className="text-neutral-500 hover:text-neutral-900">Log out</button>
-          </form>
+          <div className="ml-auto flex items-center gap-5">
+            <ThemeToggle />
+            <form action={signOut}>
+              <button type="submit" className="text-neutral-500 hover:text-neutral-900">Log out</button>
+            </form>
+          </div>
         </div>
       </header>
       <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-8">{children}</main>
