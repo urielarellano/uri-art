@@ -5,7 +5,7 @@ import { createPublicClient } from "@/lib/supabase/public";
 /**
  * Call inside a "use cache" function that shows posts: the saved result then
  * refreshes when the next scheduled post goes live (visitors can't read it
- * before; see supabase/add-scheduled-publishing.sql). The shortest cacheLife
+ * before; see the posts rules in supabase/schema.sql). The shortest cacheLife
  * of a function wins, so its usual one still applies otherwise.
  *
  * Like any refresh, the first visit after that time still gets the old page

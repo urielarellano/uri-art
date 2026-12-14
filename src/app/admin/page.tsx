@@ -50,7 +50,7 @@ async function SettingsEditor({ part }: { part: "layout" | "reactions" }) {
   if (error || !data) {
     return (
       <p className="text-sm text-red-700">
-        Not set up yet: run supabase/add-site-settings.sql in the Supabase SQL editor, then reload.
+        Not set up yet: the site_settings table is missing (see supabase/schema.sql).
       </p>
     );
   }
@@ -112,7 +112,7 @@ async function NowLogEditor() {
   if (error) {
     return (
       <p className="text-sm text-red-700">
-        Not set up yet: run supabase/add-now-log.sql in the Supabase SQL editor, then reload.
+        Not set up yet: the now_entries table is missing (see supabase/schema.sql).
       </p>
     );
   }

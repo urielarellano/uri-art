@@ -9,7 +9,7 @@ export async function getReactionEmojis(): Promise<string[]> {
   cacheLife("days");
 
   const { data, error } = await createPublicClient().from("site_settings").select("reaction_emojis").eq("id", 1).maybeSingle();
-  // Before add-site-settings.sql has been run, there are simply no reactions.
+  // Without the site_settings table (see supabase/schema.sql), there are simply no reactions.
   if (error || !data) return [];
   return data.reaction_emojis ?? [];
 }

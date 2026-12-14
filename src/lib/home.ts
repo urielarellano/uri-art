@@ -69,7 +69,7 @@ export async function getCurrentNote(): Promise<CurrentNote | null> {
   return { ...note, link: toLink({ posts, artworks, series, link_label }) };
 }
 
-/** The Now log, newest first. Empty until supabase/add-now-log.sql has been run. */
+/** The Now log, newest first. Empty if the table is missing. */
 export async function getNowEntries(): Promise<NowEntry[]> {
   "use cache";
   cacheTag("home", "posts", "art");

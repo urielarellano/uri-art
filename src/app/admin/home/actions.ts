@@ -28,7 +28,7 @@ export async function saveCurrent(_prev: ActionState, formData: FormData): Promi
   // Before the settings SQL adds the art, series and link text columns, only post links can be saved.
   if (error?.code === "PGRST204" || error?.code === "42703") {
     if (kind === "art" || kind === "series" || label) {
-      return { error: "Linking to art or a series, and your own link text, need the latest supabase/add-site-settings.sql. Run it in Supabase, then save again." };
+      return { error: "Linking to art or a series, and your own link text, need the current_note columns in supabase/schema.sql." };
     }
     ({ error } = await supabase.from("current_note").update({ ...fields, post_id: link.post_id }).eq("id", 1));
   }
@@ -111,7 +111,7 @@ async function logToday(supabase: Supabase): Promise<string | undefined> {
     .limit(1)
     .maybeSingle();
   const today = latest && new Date(latest.created_at).getTime() >= new Date(dayStart).getTime() ? latest : null;
-  // Before supabase/add-now-log.sql has been run there's no log to keep.
+  // Without the now_entries table (see supabase/schema.sql) there's no log to keep.
   if (readError) return readError.code === "42P01" || readError.code === "PGRST205" ? undefined : `The Now log wasn't updated: ${readError.message}`;
 
   const empty = !note.title && !note.body && !note.image_path;
