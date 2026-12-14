@@ -1,4 +1,5 @@
 import { ArtNav } from "@/components/art/art-nav";
+import { WritingNav } from "@/components/section-nav";
 
 /**
  * Placeholders shown for a moment while a page's own content loads after a
@@ -11,7 +12,7 @@ export function PieceSkeleton() {
   return (
     <main className="mx-auto w-full max-w-6xl px-6 py-8">
       <div className="mb-4 h-5" />
-      <div className={`mx-auto aspect-[4/3] max-h-[max(16rem,calc(100svh-17rem))] w-full max-w-3xl ${block}`} />
+      <div className={`mx-auto aspect-[4/3] max-h-[max(16rem,calc(100svh-17rem))] w-full max-w-2xl ${block}`} />
     </main>
   );
 }
@@ -48,7 +49,7 @@ export function PostSkeleton() {
 export function PostListSkeleton() {
   return (
     <main className="mx-auto w-full max-w-2xl px-6 py-12">
-      <h1 className="mb-12 text-3xl">Writing</h1>
+      <WritingNav />
       <div className="flex flex-col gap-10">
         {Array.from({ length: 4 }, (_, i) => (
           <div key={i}>

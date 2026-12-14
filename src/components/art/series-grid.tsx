@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { toSeriesViewerItems, type SeriesEntry } from "@/lib/art";
+import { postInSeriesHref } from "@/lib/series-link";
 import { mediaUrl } from "@/lib/supabase/env";
 import { ArtTile } from "./art-grid";
 import { ArtViewer } from "./art-viewer";
@@ -21,7 +22,7 @@ export function SeriesGrid({ entries, isStory }: { entries: SeriesEntry[]; isSto
         const part = isStory ? i + 1 : undefined;
         return (
           <li key={entry.id} className="min-w-0">
-            {entry.kind === "art" ? <ArtTile item={entry} part={part} /> : <PostTile post={entry} part={part} />}
+            {entry.kind === "art" ? <ArtTile item={entry} part={part} inSeries /> : <PostTile post={entry} part={part} />}
           </li>
         );
       })}
@@ -34,7 +35,7 @@ export function SeriesGrid({ entries, isStory }: { entries: SeriesEntry[]; isSto
 function PostTile({ post, part }: { post: Extract<SeriesEntry, { kind: "post" }>; part?: number }) {
   const title = part ? `${part}. ${post.title}` : post.title;
   return (
-    <Link href={`/writing/${post.slug}`} className="group block">
+    <Link href={postInSeriesHref(post.slug)} className="group block">
       <div className="relative">
         {post.thumb_path ? (
           <img

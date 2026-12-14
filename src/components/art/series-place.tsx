@@ -1,49 +1,76 @@
 import Link from "next/link";
 import { Chevron } from "@/components/chevron";
 import { entryHref, type SeriesEntry, type SeriesPlace } from "@/lib/art";
+import { mediaUrl } from "@/lib/supabase/env";
 
-/** "Part of Wumpy", or "Part 2 of 5 · Wumpy" in a story. */
-export function SeriesLine({ place: { series, index } }: { place: SeriesPlace }) {
+/**
+ * The series an artwork or writing is in, at the bottom of its page: the top
+ * opens the series, the bottom goes to its previous or next item.
+ */
+export function SeriesCard({ place: { series, index } }: { place: SeriesPlace }) {
+  const previous = series.entries[index - 1];
+  const next = series.entries[index + 1];
   return (
-    <>
-      {series.isStory ? `Part ${index + 1} of ${series.entries.length} · ` : "Part of "}
-      <Link href={`/art/series/${series.slug}`} className="underline underline-offset-2">{series.title}</Link>
-    </>
+    <section aria-label={`Series: ${series.title}`} className="mx-auto mt-16 max-w-2xl border border-neutral-200 text-sm">
+      <Link href={`/art/series/${series.slug}`} className="group flex items-center gap-4 p-3 hover:bg-neutral-50">
+        {series.coverPath && (
+          <img src={mediaUrl(series.coverPath)} alt="" loading="lazy" className="h-14 w-14 shrink-0 bg-neutral-100 object-cover" />
+        )}
+        <span className="min-w-0">
+          <span className="block text-neutral-500">
+            {series.isStory ? `Part ${index + 1} of ${series.entries.length} in the series` : "Part of the series"}
+          </span>
+          <span className="block truncate text-base group-hover:underline group-hover:underline-offset-4">{series.title}</span>
+        </span>
+        <span className="ml-auto shrink-0 pr-1 text-neutral-500 group-hover:text-neutral-900">
+          View <span aria-hidden="true">→</span>
+        </span>
+      </Link>
+      {(previous || next) && (
+        <div className="grid grid-cols-2 gap-4 border-t border-neutral-200 p-3">
+          <EntryStep entry={previous} direction="left" />
+          <EntryStep entry={next} direction="right" />
+        </div>
+      )}
+    </section>
   );
 }
 
-/** Previous/Next through the art and writing of a series, at the bottom of an item's page. */
-export function SeriesSteps({ place: { series, index } }: { place: SeriesPlace }) {
-  return (
-    <nav
-      aria-label={series.title}
-      className="mx-auto mt-16 grid max-w-2xl grid-cols-3 items-center gap-4 border-t border-neutral-200 pt-6 text-sm"
-    >
-      <Step entry={series.entries[index - 1]} direction="left" />
-      <div className="min-w-0 text-center text-neutral-500">
-        {series.isStory && <p>Part {index + 1} of {series.entries.length}</p>}
-        <Link href={`/art/series/${series.slug}`} className="line-clamp-2 break-words hover:text-neutral-900">
-          {series.title}
-        </Link>
-      </div>
-      <Step entry={series.entries[index + 1]} direction="right" />
-    </nav>
-  );
-}
-
-function Step({ entry, direction }: { entry: SeriesEntry | undefined; direction: "left" | "right" }) {
+function EntryStep({ entry, direction }: { entry: SeriesEntry | undefined; direction: "left" | "right" }) {
   if (!entry) return <span />;
-  const back = direction === "left";
+  return (
+    <Step href={entryHref(entry)} label={direction === "left" ? "Previous" : "Next"} title={entry.title} direction={direction} />
+  );
+}
+
+/** One side of a Previous/Next (or Newer/Older) bar: the word, and the title it leads to. */
+export function Step({ href, label, title, direction }: { href: string; label: string; title: string; direction: "left" | "right" }) {
   return (
     <Link
-      href={entryHref(entry)}
-      className={`group flex min-w-0 items-center gap-2 ${back ? "" : "flex-row-reverse text-right"}`}
+      href={href}
+      className={`group flex min-w-0 items-center gap-2 ${direction === "left" ? "" : "flex-row-reverse text-right"}`}
     >
       <Chevron direction={direction} />
       <span className="min-w-0">
-        <span className="block group-hover:underline">{back ? "Previous" : "Next"}</span>
-        <span className="block truncate text-neutral-500">{entry.title || "Untitled"}</span>
+        <span className="block group-hover:underline">{label}</span>
+        <span className="block truncate text-neutral-500">{title || "Untitled"}</span>
       </span>
     </Link>
+  );
+}
+
+type Neighbor = { href: string; title: string } | null;
+
+/** Newer/Older bar at the bottom of an art or writing page, each side with the title it leads to. */
+export function NewerOlderBar({ newer, older, label, className }: { newer: Neighbor; older: Neighbor; label: string; className: string }) {
+  if (!newer && !older) return null;
+  return (
+    <nav
+      aria-label={label}
+      className={`mx-auto grid max-w-2xl grid-cols-2 items-center gap-4 border-t border-neutral-200 pt-6 text-sm ${className}`}
+    >
+      {newer ? <Step href={newer.href} label="Newer" title={newer.title} direction="left" /> : <span />}
+      {older ? <Step href={older.href} label="Older" title={older.title} direction="right" /> : <span />}
+    </nav>
   );
 }

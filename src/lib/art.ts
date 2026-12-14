@@ -2,6 +2,7 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import type { ViewerArt, ViewerItem } from "@/components/art/art-viewer";
 import { inSeriesOrder, type SeriesOrderFields } from "@/lib/series";
+import { artInSeriesHref, postInSeriesHref } from "@/lib/series-link";
 import { createPublicClient } from "@/lib/supabase/public";
 
 /**
@@ -45,6 +46,8 @@ export type SeriesSummary = {
   /** The chosen thumbnail, or that of the first item that has one. */
   coverPath: string | null;
   count: number;
+  /** How many of those are writings. */
+  postCount: number;
 };
 
 /** Something in a series: an artwork or a post. */
@@ -53,12 +56,13 @@ export type SeriesEntry =
   | { kind: "post"; id: string; title: string; slug: string; excerpt: string | null; thumb_path: string | null };
 
 /** A series with everything in it, in order. */
-export type Series = Omit<SeriesSummary, "id" | "count"> & { entries: SeriesEntry[] };
+export type Series = Omit<SeriesSummary, "id" | "count" | "postCount"> & { entries: SeriesEntry[] };
 
 /** Where an artwork or post is in its series. */
 export type SeriesPlace = { series: Series; index: number };
 
-export const entryHref = (entry: SeriesEntry) => `/${entry.kind === "art" ? "art" : "writing"}/${entry.slug}`;
+export const entryHref = (entry: SeriesEntry) =>
+  entry.kind === "art" ? artInSeriesHref(entry.slug) : postInSeriesHref(entry.slug);
 
 const ITEM_FIELDS = "id, title, slug, category, image_path, thumb_path, image_width, image_height, description, made_on, series(title, slug, published), posts(title, slug, published)";
 
@@ -149,7 +153,7 @@ export function toViewerItems(items: ViewerSource[]): ViewerArt[] {
 export function toSeriesViewerItems(entries: SeriesEntry[]): ViewerItem[] {
   return entries.flatMap((e): ViewerItem[] =>
     e.kind === "art"
-      ? toViewerItems([e])
+      ? toViewerItems([e]).map((item) => ({ ...item, inSeries: true }))
       : [{ kind: "post", id: e.id, title: e.title, slug: e.slug, excerpt: e.excerpt, thumb_path: e.thumb_path }],
   );
 }
@@ -220,7 +224,7 @@ export async function getSeriesList(): Promise<SeriesSummary[]> {
   return (data ?? [])
     .map((s) => {
       const { entries, ...series } = toSeries(s as unknown as SeriesRow);
-      return { id: s.id, ...series, count: entries.length };
+      return { id: s.id, ...series, count: entries.length, postCount: entries.filter((e) => e.kind === "post").length };
     })
     .filter((s) => s.count > 0);
 }

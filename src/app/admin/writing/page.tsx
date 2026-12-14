@@ -1,23 +1,18 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { NewSeriesForm } from "@/components/admin/new-series-form";
 import { requireAdmin } from "@/lib/auth";
 import { mediaUrl } from "@/lib/supabase/env";
-import { createPost } from "../posts/editor-actions";
 import { ImportForm } from "./import-form";
+import { NewPostForm } from "./new-post-form";
+import { NewWritingChoice } from "./new-writing-choice";
 
 export default function AdminWritingPage() {
   return (
     <div className="flex flex-col gap-12">
-      <section>
-        <h1 className="mb-4 text-xl">New post</h1>
-        <form action={createPost}>
-          <button type="submit" className="btn">Start a post</button>
-        </form>
-      </section>
-      <section>
-        <h2 className="mb-4 text-xl">Import writing from Google Docs</h2>
-        <ImportForm />
-      </section>
+      <Suspense fallback={<p className="text-sm text-neutral-500">Loading…</p>}>
+        <NewWriting />
+      </Suspense>
       <section>
         <h2 className="mb-4 text-xl">Posts</h2>
         <Suspense fallback={<p className="text-sm text-neutral-500">Loading…</p>}>
@@ -25,6 +20,25 @@ export default function AdminWritingPage() {
         </Suspense>
       </section>
     </div>
+  );
+}
+
+/** Both ways to add writing, each with a series picker. */
+async function NewWriting() {
+  const { supabase } = await requireAdmin();
+  const { data } = await supabase.from("series").select("id, title").order("title");
+  const series = data ?? [];
+  return (
+    <>
+      <NewWritingChoice scratch={<NewPostForm series={series} />} importDoc={<ImportForm series={series} />} />
+      <section>
+        <div className="mb-4 flex items-baseline justify-between gap-4">
+          <h2 className="text-xl">Series</h2>
+          <Link href="/admin/series" className="text-sm underline">Manage series</Link>
+        </div>
+        <NewSeriesForm kind="story" />
+      </section>
+    </>
   );
 }
 

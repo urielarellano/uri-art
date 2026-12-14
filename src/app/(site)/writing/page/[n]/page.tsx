@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { Pagination } from "@/components/pagination";
 import { PostList } from "@/components/post-list";
+import { WritingNav } from "@/components/section-nav";
 import { getPostPage } from "@/lib/posts";
 import { PostListSkeleton } from "@/components/skeletons";
 
@@ -40,7 +41,7 @@ async function Content({ params }: { params: PageProps<"/writing/page/[n]">["par
 
   return (
     <main className="mx-auto w-full max-w-2xl px-6 py-12">
-      <h1 className="mb-12 text-3xl">Writing</h1>
+      <WritingNav />
       <PostList posts={posts} />
       <Pagination page={page} totalPages={totalPages} basePath="/writing" />
     </main>

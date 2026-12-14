@@ -1,18 +1,20 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { NewSeriesForm } from "@/components/admin/new-series-form";
 import { requireAdmin } from "@/lib/auth";
 import { mediaUrl } from "@/lib/supabase/env";
 
 export default function AdminArtPage() {
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-xl">Art</h1>
         <div className="flex items-center gap-4">
           <Link href="/admin/series" className="text-sm underline">Manage series</Link>
           <Link href="/admin/art/new" className="btn">Upload</Link>
         </div>
       </div>
+      <NewSeriesForm />
       <Suspense fallback={<p className="text-sm text-neutral-500">Loading…</p>}>
         <ArtGrid />
       </Suspense>

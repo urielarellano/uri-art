@@ -8,7 +8,6 @@ type Props = {
     slug: string;
     excerpt: string | null;
     published: boolean;
-    image_position: string;
   };
 };
 
@@ -29,19 +28,6 @@ export function PostSettingsForm({ post }: Props) {
         Short summary (optional, shown in the post list)
         <textarea name="excerpt" defaultValue={post.excerpt ?? ""} rows={2} className="field" />
       </label>
-      <fieldset className="flex flex-col gap-1 text-sm">
-        <legend className="mb-1">Thumbnail on the post page</legend>
-        <div className="flex gap-6">
-          <label className="flex items-center gap-2">
-            <input type="radio" name="image_position" value="above" defaultChecked={post.image_position !== "below"} />
-            Above the title
-          </label>
-          <label className="flex items-center gap-2">
-            <input type="radio" name="image_position" value="below" defaultChecked={post.image_position === "below"} />
-            Below the title
-          </label>
-        </div>
-      </fieldset>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="published" defaultChecked={post.published} />
         Published

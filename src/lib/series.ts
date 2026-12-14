@@ -23,3 +23,6 @@ export function inSeriesOrder<T extends SeriesOrderFields>(items: T[], isStory: 
 export function seriesSize(isStory: boolean, count: number): string {
   return `${count} ${isStory ? "part" : "piece"}${count === 1 ? "" : "s"}`;
 }
+
+/** The value of a series picker's "+ New series…" option. */
+export const NEW_SERIES = "__new";

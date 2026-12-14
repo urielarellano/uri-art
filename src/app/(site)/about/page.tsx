@@ -10,7 +10,7 @@ export default function AboutPage() {
       <p className="text-xl leading-relaxed">I&apos;m Uri. This is the crap I have been creating.</p>
 
       <section className="mt-20">
-        <h2 className="mb-6 text-xl">Get in touch</h2>
+        <h2 className="mb-6 text-xl">Send your feelings</h2>
         <ContactForm />
       </section>
     </main>

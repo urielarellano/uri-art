@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { titleFromFileName, uploadImageSet } from "@/lib/images/upload";
+import { NEW_SERIES } from "@/lib/series";
 import { discardUpload } from "../../media-actions";
 import { createArtwork, createSeries } from "../actions";
 
@@ -17,8 +18,6 @@ type Item = {
   status: Status;
   error?: string;
 };
-
-const NEW_SERIES = "__new";
 
 export function UploadForm({ series: initialSeries, presetSeriesId = "" }: { series: Series[]; presetSeriesId?: string }) {
   const [items, setItems] = useState<Item[]>([]);

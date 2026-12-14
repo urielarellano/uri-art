@@ -3,13 +3,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArtPost } from "@/components/art-post";
-import { SeriesLine, SeriesSteps } from "@/components/art/series-place";
+import { NewerOlderBar, SeriesCard } from "@/components/art/series-place";
 import { PostBody } from "@/components/post-body";
 import { PostImage } from "@/components/post-image";
+import { UnlessFromSeries } from "@/components/from-series";
 import { getArtByIds, getSeriesPlace } from "@/lib/art";
 import { artIdsIn } from "@/lib/post-doc";
 import { mediaUrl } from "@/lib/supabase/env";
-import { formatPostDate, getPostBySlug, getPublishedSlugs } from "@/lib/posts";
+import { formatPostDate, getPostBySlug, getPostNeighbors, getPublishedSlugs, type PostLink } from "@/lib/posts";
 import { PostSkeleton } from "@/components/skeletons";
 
 export async function generateStaticParams() {
@@ -47,7 +48,7 @@ async function Content({ params }: { params: PageProps<"/writing/[slug]">["param
   const { slug } = await params;
   const post = await getPostBySlug(slug);
   if (!post) notFound();
-  const place = await getSeriesPlace(post);
+  const [place, neighbors] = await Promise.all([getSeriesPlace(post), getPostNeighbors(post)]);
 
   const heading = (
     <>
@@ -57,42 +58,51 @@ async function Content({ params }: { params: PageProps<"/writing/[slug]">["param
           {formatPostDate(post.published_at)}
         </time>
       )}
-      {place && <p className="mt-1 text-sm text-neutral-500"><SeriesLine place={place} /></p>}
     </>
   );
+  // A writing in a series always shows its series card (with Previous/Next).
+  // Newer/Older through all writing shows too, unless it was opened from the
+  // series: then the card is the way forward.
   const footer = (
     <>
-      {place && <SeriesSteps place={place} />}
-      <div className={`mx-auto max-w-2xl ${place ? "mt-12" : "mt-20"}`}>
+      {place ? (
+        <>
+          <SeriesCard place={place} />
+          {/* Before the URL is known (first load of a prerendered page), Newer/Older shows. */}
+          <Suspense fallback={<WritingSteps {...neighbors} className="mt-8" />}>
+            <UnlessFromSeries>
+              <WritingSteps {...neighbors} className="mt-8" />
+            </UnlessFromSeries>
+          </Suspense>
+        </>
+      ) : (
+        <WritingSteps {...neighbors} className="mt-16" />
+      )}
+      <div className="mx-auto mt-12 max-w-2xl">
         <Link href="/writing" className="text-sm text-neutral-500 hover:text-neutral-900">← All writing</Link>
       </div>
     </>
   );
 
-  if (post.body) {
-    return (
-      <main className="mx-auto w-full max-w-4xl px-6 py-12">
-        <article>
-          <header className="mx-auto mb-12 max-w-2xl">
-            {heading}
-          </header>
-          <ArtPost doc={post.body} art={await getArtByIds(artIdsIn(post.body))} />
-        </article>
-        {footer}
-      </main>
-    );
-  }
-
+  // Every post is one text-wide column; its thumbnail comes first, then the title.
   return (
     <main className="mx-auto w-full max-w-2xl px-6 py-12">
       <article>
-        {post.image_position !== "below" && <PostImage post={post} />}
-        {heading}
-        {post.image_position === "below" && <PostImage post={post} />}
-        <div className="mb-12" />
-        <PostBody html={post.content_html} />
+        <PostImage post={post} />
+        <header className="mb-12">{heading}</header>
+        {post.body ? (
+          <ArtPost doc={post.body} art={await getArtByIds(artIdsIn(post.body))} />
+        ) : (
+          <PostBody html={post.content_html} />
+        )}
       </article>
       {footer}
     </main>
   );
+}
+
+/** Newer/Older through all writing, in the order of the writing list. */
+function WritingSteps({ newer, older, className }: { newer: PostLink | null; older: PostLink | null; className: string }) {
+  const link = (post: PostLink | null) => post && { href: `/writing/${post.slug}`, title: post.title };
+  return <NewerOlderBar newer={link(newer)} older={link(older)} label="More writing" className={className} />;
 }

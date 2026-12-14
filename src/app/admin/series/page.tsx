@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { NewSeriesForm } from "@/components/admin/new-series-form";
 import { requireAdmin } from "@/lib/auth";
 import { inSeriesOrder } from "@/lib/series";
 import { mediaUrl } from "@/lib/supabase/env";
@@ -9,7 +10,7 @@ export default function AdminSeriesPage() {
     <div className="flex flex-col gap-6">
       <Link href="/admin/art" className="text-sm text-neutral-500 hover:text-neutral-900">← All art</Link>
       <h1 className="text-xl">Series</h1>
-      <p className="text-sm text-neutral-500">To make a new series, choose &ldquo;+ New series…&rdquo; when uploading.</p>
+      <NewSeriesForm />
       <Suspense fallback={<p className="text-sm text-neutral-500">Loading…</p>}>
         <SeriesList />
       </Suspense>

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireAdmin } from "@/lib/auth";
 import { isUploadedImagePath } from "@/lib/images/paths";
+import { insertSeries } from "@/lib/series-admin";
 import { slugify } from "@/lib/slug";
 import { MEDIA_BUCKET } from "@/lib/supabase/env";
 import { clearThumbnailsUsing, deleteUploadedCover } from "@/lib/thumbnails";
@@ -112,16 +113,9 @@ export async function deleteArtwork(id: string): Promise<void> {
 
 export async function createSeries(title: string): Promise<{ id?: string; title?: string; error?: string }> {
   const { supabase } = await requireAdmin();
-  const clean = title.trim();
-  if (!clean) return { error: "Give the series a name." };
-  const { data, error } = await supabase
-    .from("series")
-    .insert({ title: clean, slug: await uniqueSeriesSlug(supabase, slugify(clean)), published: true })
-    .select("id, title")
-    .single();
-  if (error) return { error: error.message };
-  updateTag("art");
-  return data;
+  const made = await insertSeries(supabase, title);
+  if (made.id) updateTag("art");
+  return made;
 }
 
 export async function updateSeries(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -162,11 +156,6 @@ export async function deleteSeries(id: string): Promise<void> {
 async function uniqueSlug(supabase: SupabaseClient, base: string): Promise<string> {
   const { data } = await supabase.from("artworks").select("slug").like("slug", `${base}%`);
   return firstFree(base, new Set([...(data ?? []).map((r) => r.slug), ...RESERVED_SLUGS]));
-}
-
-async function uniqueSeriesSlug(supabase: SupabaseClient, base: string): Promise<string> {
-  const { data } = await supabase.from("series").select("slug").like("slug", `${base}%`);
-  return firstFree(base, new Set((data ?? []).map((r) => r.slug)));
 }
 
 function firstFree(base: string, taken: Set<string>): string {

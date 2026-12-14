@@ -11,6 +11,7 @@ import { getThumbnailOptions } from "@/lib/thumbnails";
 import { deletePost, removePostImage, resyncPost, setPostImage, setPostImageFrom } from "../actions";
 import { getArtChoices, getVersion, listVersions, publishPost, saveDraft, unpublishPost } from "../editor-actions";
 import { PostEditor } from "./post-editor";
+import { PostSeriesField } from "./post-series-field";
 import { PostSettingsForm } from "./post-settings-form";
 
 export default function EditPostPage({ params }: PageProps<"/admin/posts/[id]">) {
@@ -27,7 +28,7 @@ async function EditPost({ params }: { params: Promise<{ id: string }> }) {
   const { data: post } = await supabase
     .from("posts")
     .select(
-      "id, title, slug, excerpt, published, content_html, source_doc_id, synced_at, image_path, thumb_path, image_width, image_height, image_position, body",
+      "id, title, slug, excerpt, published, content_html, source_doc_id, synced_at, image_path, thumb_path, image_width, image_height, body, series_id",
     )
     .eq("id", id)
     .maybeSingle();
@@ -38,6 +39,7 @@ async function EditPost({ params }: { params: Promise<{ id: string }> }) {
     .select("title, slug, excerpt, body, revision")
     .eq("post_id", id)
     .maybeSingle();
+  const { data: series } = await supabase.from("series").select("id, title").order("title");
   if (draftError) return <p className="text-sm text-red-700">Couldn&apos;t load this post: {draftError.message}</p>;
 
   return (
@@ -63,7 +65,7 @@ async function EditPost({ params }: { params: Promise<{ id: string }> }) {
       </div>
 
       <ThumbnailField
-        help={`Shown in the writing list${draft ? "" : " and on the post's page"}. Saves right away.`}
+        help="Shown in the writing list and at the top of the post's page. Saves right away."
         currentPath={post.thumb_path}
         folder="post-thumbs"
         options={await getThumbnailOptions(supabase, post.id)}
@@ -71,6 +73,8 @@ async function EditPost({ params }: { params: Promise<{ id: string }> }) {
         pick={setPostImageFrom.bind(null, post.id)}
         remove={removePostImage.bind(null, post.id)}
       />
+
+      <PostSeriesField postId={post.id} currentId={post.series_id} series={series ?? []} />
 
       {draft ? (
         <PostEditor
@@ -113,9 +117,8 @@ async function EditPost({ params }: { params: Promise<{ id: string }> }) {
           <section>
             <h2 className="mb-4 text-xs uppercase tracking-widest text-neutral-500">Preview</h2>
             <article className="rounded border border-neutral-200 px-5 py-8 sm:px-10">
-              {post.image_position !== "below" && <PostImage post={post} />}
+              <PostImage post={post} />
               <h1 className="post-title">{post.title}</h1>
-              {post.image_position === "below" && <PostImage post={post} />}
               <PostBody html={post.content_html} />
             </article>
           </section>

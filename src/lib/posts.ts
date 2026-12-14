@@ -26,7 +26,6 @@ export type Post = PostSummary & {
   image_path: string | null;
   image_width: number | null;
   image_height: number | null;
-  image_position: "above" | "below";
   /** Null if it has none, or if the series is hidden. */
   series: { slug: string } | null;
 };
@@ -68,7 +67,7 @@ export async function getPostBySlug(slug: string): Promise<Post | null> {
   const { data, error } = await createPublicClient()
     .from("posts")
     .select(
-      "id, title, slug, excerpt, published_at, thumb_path, content_html, image_path, image_width, image_height, image_position, body, series(slug, published)",
+      "id, title, slug, excerpt, published_at, thumb_path, content_html, image_path, image_width, image_height, body, series(slug, published)",
     )
     .eq("published", true)
     .eq("slug", slug)
@@ -93,4 +92,26 @@ export async function getPublishedSlugs(): Promise<string[]> {
 export function formatPostDate(iso: string | null): string {
   if (!iso) return "";
   return new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(new Date(iso));
+}
+
+export type PostLink = { title: string; slug: string };
+
+/** The posts before (newer) and after (older) this one in the writing list. */
+export async function getPostNeighbors(
+  post: Pick<Post, "published_at">,
+): Promise<{ newer: PostLink | null; older: PostLink | null }> {
+  "use cache";
+  cacheTag("posts");
+  cacheLife("days");
+
+  if (!post.published_at) return { newer: null, older: null };
+  const supabase = createPublicClient();
+  const base = () => supabase.from("posts").select("title, slug").eq("published", true).limit(1);
+  const [newer, older] = await Promise.all([
+    base().gt("published_at", post.published_at).order("published_at", { ascending: true }).maybeSingle(),
+    base().lt("published_at", post.published_at).order("published_at", { ascending: false }).maybeSingle(),
+  ]);
+  if (newer.error) throw new Error(newer.error.message);
+  if (older.error) throw new Error(older.error.message);
+  return { newer: newer.data ?? null, older: older.data ?? null };
 }

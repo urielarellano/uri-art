@@ -9,6 +9,7 @@ import { extractDocId, fetchGoogleDocHtml } from "@/lib/gdoc/fetch";
 import { isUploadedImagePath } from "@/lib/images/paths";
 import type { UploadedImage } from "@/lib/images/upload";
 import { RESERVED_SLUGS, uniquePostSlug } from "@/lib/post-slug";
+import { moveToSeries, seriesFromForm } from "@/lib/series-admin";
 import { slugify } from "@/lib/slug";
 import { MEDIA_BUCKET, mediaUrl } from "@/lib/supabase/env";
 
@@ -22,7 +23,11 @@ const IMAGE_TYPES: Record<string, string> = {
 };
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 
-/** Import a Google Doc as a new draft post, or re-sync the post made from it. */
+/**
+ * Import a Google Doc as a new draft post, or re-sync the post made from it.
+ * A series chosen in the form is applied either way; "None" leaves it as is.
+ * A new series made here is an ordered story.
+ */
 export async function importGoogleDoc(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const { supabase } = await requireAdmin();
   const docId = extractDocId(String(formData.get("link") ?? ""));
@@ -35,6 +40,13 @@ export async function importGoogleDoc(_prev: ActionState, formData: FormData): P
     return { error: e instanceof Error ? e.message : "Import failed." };
   }
   updateTag("posts");
+  // After the import, so a failed import doesn't leave an empty new series behind.
+  const { seriesId, error: seriesError } = await seriesFromForm(supabase, formData, { isStory: true });
+  const moved = seriesId ? await moveToSeries(supabase, "posts", postId, seriesId) : {};
+  if (seriesError || moved.error) {
+    return { error: `The doc was imported (see the post list), but adding it to the series failed: ${seriesError ?? moved.error}` };
+  }
+  if (seriesId) updateTag("art");
   redirect(`/admin/posts/${postId}`);
 }
 
@@ -57,7 +69,6 @@ export async function savePost(_prev: ActionState, formData: FormData): Promise<
   const slug = slugify(String(formData.get("slug") ?? "") || title);
   const excerpt = String(formData.get("excerpt") ?? "").trim() || null;
   const published = formData.get("published") === "on";
-  const imagePosition = formData.get("image_position") === "below" ? "below" : "above";
   if (!title) return { error: "Give the post a title." };
   if (RESERVED_SLUGS.has(slug)) return { error: `"${slug}" is reserved. Pick another URL name.` };
 
@@ -69,7 +80,6 @@ export async function savePost(_prev: ActionState, formData: FormData): Promise<
       slug,
       excerpt,
       published,
-      image_position: imagePosition,
       published_at: published ? (existing?.published_at ?? new Date().toISOString()) : existing?.published_at,
       updated_at: new Date().toISOString(),
     })

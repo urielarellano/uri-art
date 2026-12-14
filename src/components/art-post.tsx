@@ -29,7 +29,8 @@ export function ArtPost({ doc, art }: { doc: PostDoc; art: ArtItem[] }) {
               <ViewerLink
                 artId={piece.id}
                 href={`/art/${piece.slug}`}
-                className="mx-auto block w-fit max-w-full cursor-zoom-in"
+                // Never wider than the text, like the art pages.
+                className="mx-auto block w-fit max-w-full cursor-zoom-in sm:max-w-2xl"
               >
                 <img
                   src={mediaUrl(piece.image_path)}

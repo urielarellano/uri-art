@@ -8,6 +8,7 @@ import type { Keep, SaveResult } from "@/lib/draft-saver";
 import { toLibraryItem, type LibraryItem } from "@/lib/library";
 import { artIdsIn, cleanContent, countWords, isEmptyContent, sameContent, type PostContent } from "@/lib/post-doc";
 import { RESERVED_SLUGS, uniquePostSlug } from "@/lib/post-slug";
+import { seriesFromForm } from "@/lib/series-admin";
 import { slugify } from "@/lib/slug";
 
 /**
@@ -35,20 +36,24 @@ const LOGGED_OUT = "You're logged out. Log in again in another tab; your text is
 /** Automatic versions kept per post. Versions made with "Save draft" are all kept. */
 const MAX_AUTOMATIC = 20;
 
-export async function createPost(): Promise<void> {
+/** Start an empty post, optionally in a series (a new series made here is an ordered story). */
+export async function createPost(_prev: { error?: string }, formData: FormData): Promise<{ error?: string }> {
   const { supabase } = await requireAdmin();
+  const { seriesId, error: seriesError } = await seriesFromForm(supabase, formData, { isStory: true });
+  if (seriesError) return { error: seriesError };
   const body = { type: "doc", content: [] };
   const { data: post, error } = await supabase
     .from("posts")
-    .insert({ title: "", slug: await uniquePostSlug(supabase, "untitled"), body })
+    .insert({ title: "", slug: await uniquePostSlug(supabase, "untitled"), body, series_id: seriesId })
     .select("id")
     .single();
-  if (error) throw new Error(error.message);
+  if (error) return { error: error.message };
   const { error: draftError } = await supabase.from("post_drafts").insert({ post_id: post.id, body });
   if (draftError) {
     await supabase.from("posts").delete().eq("id", post.id);
-    throw new Error(draftError.message);
+    return { error: draftError.message };
   }
+  if (seriesId) updateTag("art");
   redirect(`/admin/posts/${post.id}`);
 }
 

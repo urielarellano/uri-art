@@ -4,7 +4,10 @@ type Props = {
   post: { title: string; image_path: string | null; image_width: number | null; image_height: number | null };
 };
 
-/** A post's thumbnail at full width, on the post page. */
+/**
+ * A post's thumbnail, first thing on the post page. Like art, it's at most as
+ * wide as the text and as tall as most of the screen.
+ */
 export function PostImage({ post }: Props) {
   if (!post.image_path) return null;
   return (
@@ -13,7 +16,7 @@ export function PostImage({ post }: Props) {
       alt=""
       width={post.image_width ?? undefined}
       height={post.image_height ?? undefined}
-      className="my-8 h-auto max-h-[70vh] w-full bg-neutral-100 object-contain"
+      className="mx-auto mb-8 block h-auto max-h-[70vh] w-auto max-w-full bg-neutral-100"
     />
   );
 }

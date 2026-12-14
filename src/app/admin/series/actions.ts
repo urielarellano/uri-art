@@ -1,15 +1,56 @@
 "use server";
 
 import { updateTag } from "next/cache";
+import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { isUploadedImagePath } from "@/lib/images/paths";
 import type { UploadedImage } from "@/lib/images/upload";
+import { insertSeries, moveToSeries } from "@/lib/series-admin";
 import { deleteUploadedCover } from "@/lib/thumbnails";
 
 export type SeriesItemRef = { kind: "art" | "post"; id: string };
 type Result = { error?: string };
 
 const tableFor = (kind: SeriesItemRef["kind"]) => (kind === "post" ? "posts" : "artworks");
+
+/** Make an empty series from the "New series" form, then open it to fill it. */
+export async function createEmptySeries(_prev: Result, formData: FormData): Promise<Result> {
+  const { supabase } = await requireAdmin();
+  const made = await insertSeries(supabase, String(formData.get("title") ?? ""), {
+    isStory: formData.get("kind") === "story",
+  });
+  if (!made.id) return { error: made.error };
+  updateTag("art");
+  redirect(`/admin/series/${made.id}`);
+}
+
+/**
+ * Set the series of one post from its own page: an existing series, a new one
+ * by name (made as an ordered story), or none.
+ */
+export async function setPostSeries(
+  postId: string,
+  choice: { seriesId: string | null } | { newTitle: string },
+): Promise<Result & { series?: { id: string; title: string } }> {
+  const { supabase } = await requireAdmin();
+  let made: { id: string; title: string } | undefined;
+  let seriesId: string | null;
+  if ("newTitle" in choice) {
+    const result = await insertSeries(supabase, choice.newTitle, { isStory: true });
+    if (!result.id) return { error: result.error };
+    made = { id: result.id, title: result.title! };
+    seriesId = result.id;
+  } else {
+    seriesId = choice.seriesId;
+  }
+  const done = seriesId
+    ? await moveToSeries(supabase, "posts", postId, seriesId)
+    : await removeFromSeries({ kind: "post", id: postId });
+  if (done.error) return { error: done.error };
+  updateTag("art");
+  updateTag("posts");
+  return { series: made };
+}
 
 /** Add existing art and posts. An item is in one series at a time, so this moves it. */
 export async function addToSeries(seriesId: string, items: SeriesItemRef[]): Promise<Result> {

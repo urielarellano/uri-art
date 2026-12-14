@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps } from "react";
 import Link from "next/link";
 import { Chevron } from "@/components/chevron";
+import { artInSeriesHref, postInSeriesHref } from "@/lib/series-link";
 import { mediaUrl } from "@/lib/supabase/env";
 import { WritingBadge } from "./writing-badge";
 
@@ -42,7 +43,11 @@ export type ViewerArt = {
   date: string;
   series: { title: string; slug: string } | null;
   posts: { title: string; slug: string }[];
+  /** Shown as part of its series, so its page is opened from the series. */
+  inSeries?: boolean;
 };
+
+const artHref = (item: ViewerArt) => (item.inSeries ? artInSeriesHref(item.slug) : `/art/${item.slug}`);
 
 /** Opens the viewer at a piece. Returns false if the piece isn't in the list. */
 type OpenViewer = (id: string) => boolean;
@@ -241,7 +246,7 @@ function ViewerDialog({ items, start, onClose }: { items: ViewerItem[]; start: n
             Details
           </button>
           {(isPost || item.hasPage) && (
-            <Link href={`/${isPost ? "writing" : "art"}/${item.slug}`} onClick={close} className={BUTTON}>
+            <Link href={isPost ? postInSeriesHref(item.slug) : artHref(item)} onClick={close} className={BUTTON}>
               View page
             </Link>
           )}
@@ -288,11 +293,11 @@ function ViewerDialog({ items, start, onClose }: { items: ViewerItem[]; start: n
   );
 }
 
-/** A writing among the pictures: enough to choose whether to open it. */
+/** A writing among the pictures (only series have them): enough to choose whether to open it. */
 function PostCard({ post, focusable, onLeave }: { post: ViewerPost; focusable: boolean; onLeave: () => void }) {
   return (
     <Link
-      href={`/writing/${post.slug}`}
+      href={postInSeriesHref(post.slug)}
       onClick={onLeave}
       tabIndex={focusable ? 0 : -1}
       draggable={false}
@@ -358,7 +363,7 @@ function Details({ item, onClose, onLeave }: { item: ViewerArt; onClose: () => v
           {item.descriptionCut && item.hasPage && (
             <>
               {" "}
-              <Link href={`/art/${item.slug}`} onClick={onLeave} className="underline underline-offset-4">
+              <Link href={artHref(item)} onClick={onLeave} className="underline underline-offset-4">
                 Read more
               </Link>
             </>
