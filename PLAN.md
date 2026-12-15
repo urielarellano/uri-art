@@ -30,6 +30,7 @@ Status: v1 features built. Site name: **Uri**.
 
 - **Stack:** Next.js + Supabase (auth, Postgres, storage), hosted on Vercel. Domain: urielarellano.com.
 - **Look:** white-gallery base, kept simple at first. Personality (fonts, colors, hand-drawn touches) comes later, so styles should be easy to change.
+- **Fonts (Dec 2026):** Fraunces for headings and the site name (plain: SOFT 0, WONK 0), DM Sans for text. Both from Google via `next/font` in `app/layout.tsx`; the heading rule is in `globals.css`. Runner-up to try again during the design work: **4d**, the same Fraunces headings with **Figtree** for text (rounder, friendlier). Also liked: Bricolage Grotesque (one characterful sans everywhere). Others tried: Newsreader, Instrument Serif + Instrument Sans (headings felt too narrow), Fraunces soft, Fraunces wonky, Fraunces everywhere.
 - **Images:** no watermark, downloads allowed. The server still makes web-sized versions and thumbnails so pages load fast.
 - **Organization:** keep it simple and flexible for now.
 - **Interaction:** contact link only. Comments later (on writing posts first, probably).

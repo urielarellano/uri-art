@@ -68,7 +68,8 @@ function PostRow({ post }: { post: PostSummary }) {
             {formatPostDate(post.published_at)}
           </time>
         )}
-        {post.excerpt && <p className="mt-2 text-neutral-700">{post.excerpt}</p>}
+        {/* A step smaller and lighter than the title, at most 3 lines, so each post reads as one block. */}
+        {post.excerpt && <p className="mt-2 line-clamp-3 text-[0.9375rem] leading-relaxed text-neutral-600">{post.excerpt}</p>}
       </div>
     </Link>
   );

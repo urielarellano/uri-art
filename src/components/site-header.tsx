@@ -13,7 +13,7 @@ const NAV = [
 export function SiteHeader() {
   return (
     <header className="mx-auto flex w-full max-w-6xl items-baseline justify-between gap-6 px-6 py-6">
-      <Link href="/" className="text-lg tracking-tight">
+      <Link href="/" className="font-heading text-lg tracking-tight">
         Uri
       </Link>
       <nav className="flex items-baseline gap-5 text-sm text-neutral-600 sm:gap-6">
