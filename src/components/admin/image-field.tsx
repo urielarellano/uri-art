@@ -4,7 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { discardUpload } from "@/app/admin/media-actions";
 import type { ImageFolder } from "@/lib/images/paths";
-import { uploadImageSet, type UploadedImage } from "@/lib/images/upload";
+import { uploadImageSet, uploadLinkPreview, type UploadedImage } from "@/lib/images/upload";
 
 type Props = {
   folder: ImageFolder;
@@ -14,10 +14,12 @@ type Props = {
   save: (image: UploadedImage) => Promise<{ error?: string }>;
   /** Server action that removes the image (already bound to the item). */
   remove: () => Promise<void>;
+  /** "link-preview": cropped to 1200×630 (see uploadLinkPreview), shown in a wide box. */
+  kind?: "image" | "link-preview";
 };
 
 /** Pick one image, resize and upload it in the browser, then save it. */
-export function ImageField({ folder, currentUrl, save, remove }: Props) {
+export function ImageField({ folder, currentUrl, save, remove, kind = "image" }: Props) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<"idle" | "uploading">("idle");
@@ -29,7 +31,7 @@ export function ImageField({ folder, currentUrl, save, remove }: Props) {
     setError("");
     setStatus("uploading");
     try {
-      const uploaded = await uploadImageSet(file, folder);
+      const uploaded = kind === "link-preview" ? await uploadLinkPreview(file) : await uploadImageSet(file, folder);
       const result = await save(uploaded);
       if (result.error) {
         await discardUpload([uploaded.imagePath, uploaded.thumbPath], folder);
@@ -47,7 +49,7 @@ export function ImageField({ folder, currentUrl, save, remove }: Props) {
   const busy = status === "uploading" || removing;
   return (
     <div className="flex items-center gap-4">
-      <div className="h-24 w-24 shrink-0 overflow-hidden rounded bg-neutral-100">
+      <div className={`${kind === "link-preview" ? "aspect-[1200/630] w-48" : "h-24 w-24"} shrink-0 overflow-hidden rounded bg-neutral-100`}>
         {currentUrl && <img src={currentUrl} alt="" className="h-full w-full object-cover" />}
       </div>
       <div className="flex flex-col items-start gap-2 text-sm">

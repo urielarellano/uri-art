@@ -93,11 +93,10 @@ Free projects pause after about a week with no database activity (you get warnin
 
 ## Polish
 - Favicon / tab icon: I draw it; steps in TO-DO.md.
-- Link preview image (Open Graph): one image I upload in admin Home (1200×630), used for the home page and every page without its own picture (Art, Writing, About, Now). Piece and post pages already use their own image.
+- Link preview image (done): admin Home → "Link preview image". The upload is cropped from the middle to 1200×630 and saved as JPEG in the browser (`previewImage()` in `lib/images/resize.ts`; `site/<id>/preview.jpg`, `site_settings.og_image_path`). `app/(site)/layout.tsx` adds it to every page without its own picture; art and post pages use their own image. Large X/Twitter cards everywhere.
 
 ## Next up (decided, in rough order)
-1. **Link preview image** upload (see Polish).
-2. Email list stages 2 and 3 (email signup, stage 1, is done).
+1. Email list stages 2 and 3 (email signup, stage 1, is done).
 
 Parked with details in TO-DO.md: favicon, process/WIP images, timelapse, contact-message email.
 

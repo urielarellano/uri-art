@@ -185,3 +185,30 @@ export async function saveHomeSections(sections: HomeSection[]): Promise<{ error
   updateTag("settings");
   return {};
 }
+
+const NO_PREVIEW_COLUMN = "Not set up yet: run supabase/2026-12-link-preview.sql in the Supabase SQL editor first.";
+
+/** The link preview image (shown when the home page or a page without its own picture is shared). */
+export async function setLinkPreview(image: UploadedImage): Promise<{ error?: string }> {
+  const { supabase } = await requireAdmin();
+  if (!isUploadedImagePath(image.imagePath, "site")) return { error: "Bad image path." };
+  const { data: old, error: readError } = await supabase.from("site_settings").select("og_image_path").eq("id", 1).single();
+  if (readError) return { error: readError.code === "42703" ? NO_PREVIEW_COLUMN : readError.message };
+  const { error } = await supabase
+    .from("site_settings")
+    .update({ og_image_path: image.imagePath, updated_at: new Date().toISOString() })
+    .eq("id", 1);
+  if (error) return { error: error.message };
+  if (isUploadedImagePath(old?.og_image_path, "site")) await supabase.storage.from(MEDIA_BUCKET).remove([old.og_image_path]);
+  updateTag("settings");
+  return {};
+}
+
+export async function removeLinkPreview(): Promise<void> {
+  const { supabase } = await requireAdmin();
+  const { data: old } = await supabase.from("site_settings").select("og_image_path").eq("id", 1).single();
+  const { error } = await supabase.from("site_settings").update({ og_image_path: null }).eq("id", 1);
+  if (error) throw new Error(error.message);
+  if (isUploadedImagePath(old?.og_image_path, "site")) await supabase.storage.from(MEDIA_BUCKET).remove([old.og_image_path]);
+  updateTag("settings");
+}

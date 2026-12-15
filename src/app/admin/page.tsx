@@ -8,7 +8,7 @@ import { normalizeHomeSections } from "@/lib/home-sections";
 import { seriesToPickItem, toLibraryItem } from "@/lib/library";
 import { formatPostDate } from "@/lib/posts";
 import { mediaUrl } from "@/lib/supabase/env";
-import { deleteNowEntry, removeCurrentImage, setCurrentImage } from "./home/actions";
+import { deleteNowEntry, removeCurrentImage, removeLinkPreview, setCurrentImage, setLinkPreview } from "./home/actions";
 import { CurrentForm } from "./home/current-form";
 import { HomeLayout } from "./home/home-layout";
 import { ReactionsForm } from "./home/reactions-form";
@@ -38,6 +38,11 @@ export default function AdminHomePage() {
       <Collapsible id="reactions" title="Reactions">
         <Suspense fallback={loading}>
           <SettingsEditor part="reactions" />
+        </Suspense>
+      </Collapsible>
+      <Collapsible id="link-preview" title="Link preview image">
+        <Suspense fallback={loading}>
+          <LinkPreviewEditor />
         </Suspense>
       </Collapsible>
     </div>
@@ -151,6 +156,54 @@ async function NowLogEditor() {
       ) : (
         <p className="text-sm text-neutral-500">No entries yet.</p>
       )}
+    </div>
+  );
+}
+
+/**
+ * The picture shown when someone shares the home page, or a page without its
+ * own picture, in a message or post. Art and post pages use their own image.
+ */
+async function LinkPreviewEditor() {
+  const { supabase } = await requireAdmin();
+  const { data, error } = await supabase.from("site_settings").select("og_image_path").eq("id", 1).maybeSingle();
+  if (error) {
+    return (
+      <p className="text-sm text-red-700">
+        {error.code === "42703"
+          ? "Not set up yet: run supabase/2026-12-link-preview.sql in the Supabase SQL editor."
+          : `Couldn't load: ${error.message}`}
+      </p>
+    );
+  }
+  const url = data?.og_image_path ? mediaUrl(data.og_image_path) : null;
+  return (
+    <div className="flex flex-col gap-6">
+      <p className="text-sm text-neutral-500">
+        Shown when someone shares a link to the home page, or to Art, Writing, About or Now, in a message or post (iMessage,
+        Instagram DMs, Discord, X…). Art and writing pages show their own picture instead. The image is cropped from the
+        middle to the preview shape (wide, 1200×630), so pick one that still works with its edges trimmed. Apps keep old
+        previews for a while, so a change can take days to show where a link was already shared.
+      </p>
+      <ImageField folder="site" kind="link-preview" currentUrl={url} save={setLinkPreview} remove={removeLinkPreview} />
+      {/* Roughly how a shared link looks in most apps. */}
+      <div>
+        <p className="mb-2 text-xs text-neutral-500">Preview</p>
+        <div className="max-w-sm overflow-hidden rounded-lg border border-neutral-200">
+          {url ? (
+            <img src={url} alt="" className="aspect-[1200/630] w-full object-cover" />
+          ) : (
+            <div className="flex aspect-[1200/630] w-full items-center justify-center bg-neutral-100 text-xs text-neutral-500">
+              No image: apps show just the text
+            </div>
+          )}
+          <div className="px-3 py-2 text-sm">
+            <p className="text-xs text-neutral-500">urielarellano.com</p>
+            <p className="font-medium">Uri</p>
+            <p className="text-neutral-600">Drawings, paintings and writing.</p>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

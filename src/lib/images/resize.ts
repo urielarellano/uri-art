@@ -68,6 +68,46 @@ export async function resizeImage(img: HTMLImageElement, maxEdge: number, qualit
   return { blob: jpeg, width, height, ext: "jpg" };
 }
 
+/** Link previews (Open Graph): the size Facebook, iMessage, Slack etc. show best. */
+export const PREVIEW_WIDTH = 1200;
+export const PREVIEW_HEIGHT = 630;
+
+/**
+ * A link preview image: cropped from the middle to exactly 1200×630 and saved
+ * as JPEG, which every app shows (some don't show WebP previews), at a size
+ * small enough for apps that skip big images.
+ */
+export async function previewImage(img: HTMLImageElement): Promise<Blob> {
+  const w = PREVIEW_WIDTH;
+  const h = PREVIEW_HEIGHT;
+  // Scale to cover the whole frame, then crop the overflow equally from both sides.
+  const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+  const sw = w / scale;
+  const sh = h / scale;
+  const sx = (img.naturalWidth - sw) / 2;
+  const sy = (img.naturalHeight - sh) / 2;
+
+  // Halve in steps first (like resizeImage), so big images don't come out jagged.
+  // k: how much the working copy is scaled from the original.
+  let source: CanvasImageSource = img;
+  let k = 1;
+  while ((sw * k) / 2 >= w * 1.2) {
+    k /= 2;
+    const step = makeCanvas(Math.max(1, Math.round(img.naturalWidth * k)), Math.max(1, Math.round(img.naturalHeight * k)));
+    step.ctx.drawImage(source, 0, 0, step.canvas.width, step.canvas.height);
+    source = step.canvas;
+  }
+
+  const final = makeCanvas(w, h);
+  // JPEG has no transparency: transparent parts become white.
+  final.ctx.fillStyle = "#ffffff";
+  final.ctx.fillRect(0, 0, w, h);
+  final.ctx.drawImage(source, sx * k, sy * k, sw * k, sh * k, 0, 0, w, h);
+  const jpeg = await toBlob(final.canvas, "image/jpeg", 0.85);
+  if (!jpeg) throw new Error("This browser couldn't process the image.");
+  return jpeg;
+}
+
 function makeCanvas(width: number, height: number) {
   const canvas = document.createElement("canvas");
   canvas.width = width;

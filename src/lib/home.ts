@@ -114,3 +114,14 @@ export async function getHomeSections(): Promise<HomeSection[]> {
   // Before the settings SQL has been run: every section, in the usual order.
   return normalizeHomeSections(error ? null : data?.home_sections);
 }
+
+/** The link preview image's path (set in admin Home), or null. */
+export async function getLinkPreviewPath(): Promise<string | null> {
+  "use cache";
+  cacheTag("settings");
+  cacheLife("days");
+
+  const { data, error } = await createPublicClient().from("site_settings").select("og_image_path").eq("id", 1).maybeSingle();
+  // Before the column exists (supabase/schema.sql): no image.
+  return error ? null : (data?.og_image_path ?? null);
+}

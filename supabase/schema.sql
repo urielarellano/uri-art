@@ -265,6 +265,9 @@ create table if not exists public.site_settings (
   -- The home page's email signup box (edited in admin Emails).
   signup_heading text not null default 'Get new work by email' check (char_length(signup_heading) <= 200),
   signup_text text not null default 'A short email when I post new art or writing. Unsubscribe anytime.' check (char_length(signup_text) <= 1000),
+  -- The link preview image (Open Graph) for pages without their own picture:
+  -- a 1200x630 JPEG in the media bucket, "site/<id>/preview.jpg".
+  og_image_path text,
   updated_at timestamptz not null default now()
 );
 insert into public.site_settings (id) values (1) on conflict do nothing;
