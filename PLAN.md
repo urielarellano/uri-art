@@ -97,9 +97,13 @@ Free projects pause after about a week with no database activity (you get warnin
 - Link preview image (done): admin Home → "Link preview image". The upload is cropped from the middle to 1200×630 and saved as JPEG in the browser (`previewImage()` in `lib/images/resize.ts`; `site/<id>/preview.jpg`, `site_settings.og_image_path`). `app/(site)/layout.tsx` adds it to every page without its own picture; art and post pages use their own image. Large X/Twitter cards everywhere.
 
 ## Next up (decided, in rough order)
-1. Email list stages 2 and 3 (email signup, stage 1, is done).
+0. **Pending (me):** run `supabase/2026-12-link-preview.sql` in the Supabase SQL editor (then delete the file), and upload the link preview image in admin Home.
+1. **Cleanup pass:** I go through the site and list what's broken or feels off; fix in batches. Done so far (Dec 2026): year headings on /writing, quieter writing summaries, new fonts. Tried and dropped: thin lines between home page sections (too many lines with short sections).
+2. **Email list stages 2 and 3** (below; stage 1, signup, is done).
+3. **Research:** look at other personal artist sites (portfolios, digital gardens, sites with a strong look of their own) for features and ideas beyond this plan.
+4. **Design exploration:** 3–4 very different versions of the real home page (e.g. quiet gallery, sketchbook / hand-drawn, bold magazine, playful) to react to and narrow down. Fonts are picked already (see Decided, with Fraunces + Figtree as the runner-up to retry). Can run alongside the other steps.
 
-Parked with details in TO-DO.md: favicon, process/WIP images, timelapse, contact-message email.
+Parked with details in TO-DO.md: favicon, process/WIP images, timelapse, year pages on /writing, contact-message email.
 
 ## Email list (planned)
 Subscribers get everything or unsubscribe; no per-type choices. Built in three stages:
