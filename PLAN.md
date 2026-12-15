@@ -15,18 +15,20 @@ Status: v1 features built. Site name: **Uri**.
 - Now log: every save of the current thing (text, link or image) updates today's entry in `now_entries`, or starts it with the first save of the day (UTC days), so each day keeps its last save. Emptying the current thing drops today's entry; earlier days are never changed. Entries can be removed in admin Home. `/now` shows the current thing and then the earlier entries (the newest entry is left out there when it just repeats the current thing); the home page's current thing gets an "Earlier updates →" link once there are any. A home image is only deleted from storage when neither the current thing nor any entry uses it.
 - Scheduled publishing (posts): a scheduled post is published with `published_at` in the future; the database's read rules hide it from visitors until then, so it shows up everywhere at that time by itself. Cached pages that show posts refresh at the next scheduled time (`lib/scheduled.ts`, using the `next_scheduled_post()` function); the first visit after it may still get the old page. Admin: "Schedule…" next to Publish (then "Publish now", "Change time", "Unschedule") for posts written in the admin; "Go live at" for Google Doc posts; "Scheduled for …" in the writing list. Times are picked in your computer's time zone. Art can't be scheduled yet.
 - "Surprise me": a dice button in the site header (between About and the sun/moon) opens a random published artwork or post, never the page you're on. It asks `/api/surprise` (list from `lib/surprise.ts`, cached) and moves there without reloading the page.
-- Online on Vercel (`*.vercel.app`). Custom domain: steps in `DOMAIN-PLAN.md`, for later.
+- Email signup (stage 1 of the email list): an "Email signup" home section (off until turned on in admin Home; heading and text set in admin **Emails**). First name, optional last name, email. Signing up sends a confirmation email (Resend, from `uri@urielarellano.com`); people are on the list only after clicking it (`/subscribe/confirm` → `/subscribe/confirmed` or `/subscribe/invalid`; links last 7 days; at most one confirmation email per address per 10 minutes). Signing up again when already subscribed does nothing and says the same thing, so the form never reveals who's subscribed. `/unsubscribe?token=` asks before unsubscribing; `/api/unsubscribe` is the one-click endpoint for the List-Unsubscribe headers (`unsubscribeLinks()` in `lib/subscribers.ts`, for every list email in stage 2). Admin Emails: subscriber counts and list (Remove deletes completely), signup box text, and a warning listing any missing settings. The `subscribers` table is closed to the public key; the server uses `SUPABASE_SECRET_KEY` (`lib/supabase/secret.ts`).
+- Spam protection (signup and contact forms, `lib/spam.ts`): hidden field, minimum time on the page, Cloudflare Turnstile (only visible when Cloudflare wants a click; skipped if its keys aren't set), and at most 5 sends an hour per network address (`form_events`, hashed addresses, kept a day). Forms keep what was typed when there's an error.
+- Admin header: speech bubble icon = contact messages; Emails tab next to Art.
+- Online at **urielarellano.com** (Vercel; bought on Cloudflare Dec 2026; `www` and `uri-art.vercel.app` still work). Email `uri@urielarellano.com` forwards to my inbox (Cloudflare Email Routing). Setup in `DOMAIN-PLAN.md`.
 
 ## Writing: planned additions
 - **Thumbnail per post (done):** upload an image per post in the admin. Shows next to each post in the writing list, and first thing on the post page (above the title), for every post. On post pages and art pages, pictures are at most as wide as the text (Google Doc images keep the size set in the doc).
-- **Multi-part writing (done through series):** an ordered story shows "Part 2 of 4" with next/previous links. Open question: should series live under Writing instead of Art, or under both?
-- **Year archive (probably, later):** group the writing list by year. No new data needed.
+- **Multi-part writing (done through series):** an ordered story shows "Part 2 of 4" with next/previous links. Series stay under both Art and Writing (decided).
+- **Year archive (done):** the /writing list has a year heading before each year's posts (years from the UTC date, like the post dates). Each page of the list starts with its first post's year, even when that year began on an earlier page. In `components/post-list.tsx`.
 - **Tags: not planned.** They feel too social-media. Revisit only if series aren't enough.
-- Add the archive once there are about 10 or more posts.
 
 ## Decided
 
-- **Stack:** Next.js + Supabase (auth, Postgres, storage), hosted on Vercel. Use the free `*.vercel.app` URL for now; buy a domain later.
+- **Stack:** Next.js + Supabase (auth, Postgres, storage), hosted on Vercel. Domain: urielarellano.com.
 - **Look:** white-gallery base, kept simple at first. Personality (fonts, colors, hand-drawn touches) comes later, so styles should be easy to change.
 - **Images:** no watermark, downloads allowed. The server still makes web-sized versions and thumbnails so pages load fast.
 - **Organization:** keep it simple and flexible for now.
@@ -89,15 +91,23 @@ Free projects pause after about a week with no database activity (you get warnin
 - Edit the "current thing"
 - Draft/publish toggles
 
-## Polish to do (myself)
-- Favicon / tab icon
-- Link preview images (Open Graph) for the home page and section pages. Piece and post pages already use their own image.
+## Polish
+- Favicon / tab icon: I draw it; steps in TO-DO.md.
+- Link preview image (Open Graph): one image I upload in admin Home (1200×630), used for the home page and every page without its own picture (Art, Writing, About, Now). Piece and post pages already use their own image.
 
 ## Next up (decided, in rough order)
-- **Timelapse:** a "View timelapse" button on an artwork that opens a video in a modal.
+1. **Link preview image** upload (see Polish).
+2. Email list stages 2 and 3 (email signup, stage 1, is done).
 
-## Email list (planned, needs the custom domain first)
-Subscribers get everything or unsubscribe; no per-type choices.
+Parked with details in TO-DO.md: favicon, process/WIP images, timelapse, contact-message email.
+
+## Email list (planned)
+Subscribers get everything or unsubscribe; no per-type choices. Built in three stages:
+Subscribers give first name, last name and email. Emails can use their name anywhere (subject or body) via an "Insert name" placeholder, with a fallback word I set (e.g. "friend") for anyone without one; the preview shows a real subscriber's name. Each subscriber gets their own copy anyway (their own unsubscribe link).
+1. **Signup (done):** an "Email signup" home page section (on/off and reorder like the others, text editable), confirmation by email, one-click unsubscribe, subscriber list and count in the admin Emails tab.
+2. **My own emails** (below), with the footer note.
+3. **Weekly update** (below).
+
 - Sign-up confirms by email (double opt-in); every email has an unsubscribe link (legally required).
 - **Weekly update:** one automated email a week summing up what was published that week. Not sent if nothing was published and nothing was added by hand. In the admin I can see the upcoming update, add my own writing to it and edit what's in it before it goes out.
 - **My own emails:** write an email in the admin with text, links, artworks from the site or uploaded images; send now or schedule it.
@@ -108,11 +118,10 @@ Subscribers get everything or unsubscribe; no per-type choices.
 - Prints and commissions (maybe in about 4 years).
 
 ## Later
-- Email notification when a contact message arrives (needs an email service such as Resend; messages are already saved in the admin inbox)
-- Stronger spam protection for the contact box if needed (e.g. Cloudflare Turnstile); right now it uses a hidden field and a minimum time on the page
+- Email notification when a contact message arrives (see TO-DO.md; easy once Resend is set up)
 - Drag to reorder the main art list and the series list
 - Comments
-- Process/WIP images on finished pieces
+- Process/WIP images on finished pieces (planned, see TO-DO.md)
 - Video section (YouTube embeds)
 - RSS feed
 - Stronger visual personality

@@ -4,24 +4,27 @@ import { ArtGrid } from "@/components/art/art-grid";
 import { ArtViewer } from "@/components/art/art-viewer";
 import { getAllArt, getArtPage, toViewerItems, type ArtItem } from "@/lib/art";
 import { CurrentNoteBlock } from "@/components/current-note";
+import { EmailSignup } from "@/components/email-signup";
 import { getDailyHighlight, type Highlight } from "@/lib/highlight";
 import { earlierEntries, getCurrentNote, getHomeSections, getNowEntries } from "@/lib/home";
 import type { HomeSectionId } from "@/lib/home-sections";
 import { formatPostDate, getPostPage, type PostSummary } from "@/lib/posts";
 import { mediaUrl } from "@/lib/supabase/env";
+import { getSignupSettings } from "@/lib/subscribers";
 
 /** The sections show in the order, and only those turned on, set in admin Home. */
 export default async function Home() {
   const sections = await getHomeSections();
   const on = (id: HomeSectionId) => sections.some((s) => s.id === id && s.on);
   // Only what the visible sections need.
-  const [note, nowLog, highlight, art, allArt, writing] = await Promise.all([
+  const [note, nowLog, highlight, art, allArt, writing, signup] = await Promise.all([
     on("current") ? getCurrentNote() : null,
     on("current") ? getNowEntries() : [],
     on("highlight") ? getDailyHighlight() : null,
     getArtPage("finished", 1),
     getAllArt(),
     getPostPage(1),
+    on("signup") ? getSignupSettings() : null,
   ]);
   const hasNote = note && (note.title || note.body || note.image_path);
 
@@ -30,6 +33,7 @@ export default async function Home() {
     highlight: () => highlight && <DailyHighlight item={highlight} />,
     art: () => <RecentArt items={art.items} allArt={allArt} />,
     writing: () => <RecentWriting posts={writing.posts} />,
+    signup: () => signup && <EmailSignup settings={signup} />,
   };
 
   return (

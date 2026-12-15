@@ -10,6 +10,7 @@ const NAV = [
   { href: "/admin", label: "Home", exact: true },
   { href: "/admin/writing", label: "Writing", also: ["/admin/posts"] },
   { href: "/admin/art", label: "Art", also: ["/admin/series"] },
+  { href: "/admin/emails", label: "Emails" },
 ];
 
 export default function AdminLayout({ children }: LayoutProps<"/admin">) {
@@ -26,7 +27,7 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
               title="Messages"
               className="relative -m-1 p-1 after:absolute after:inset-x-1 after:bottom-1 after:hidden after:h-px after:bg-current hover:text-neutral-500 aria-[current]:after:block"
             >
-              {/* Envelope icon */}
+              {/* Speech bubble icon (messages from the contact box; the email list is the Emails tab) */}
               <svg
                 viewBox="0 0 24 24"
                 width="20"
@@ -38,8 +39,7 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
                 strokeLinejoin="round"
                 aria-hidden="true"
               >
-                <rect x="3" y="5" width="18" height="14" rx="2" />
-                <path d="M3.5 6.5 12 13l8.5-6.5" />
+                <path d="M5 4.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9l-4.5 3.5v-3.5H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z" />
               </svg>
             </NavLink>
             {NAV.map(({ label, ...item }) => (

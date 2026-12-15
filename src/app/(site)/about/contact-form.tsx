@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { startTransition, useActionState, useEffect, useRef } from "react";
+import { Turnstile } from "@/components/turnstile";
 import { sendMessage, type ContactState } from "./actions";
 
 export function ContactForm() {
@@ -13,7 +14,15 @@ export function ContactForm() {
   if (state.ok) return <p className="text-neutral-700">Thanks! Your message was sent.</p>;
 
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form
+      // Not `action={…}`: React then empties the fields afterwards, losing the message if there's an error.
+      onSubmit={(e) => {
+        e.preventDefault();
+        const formData = new FormData(e.currentTarget);
+        startTransition(() => action(formData));
+      }}
+      className="flex flex-col gap-4"
+    >
       <input ref={startedRef} type="hidden" name="started_at" defaultValue="" />
       {/* Hidden from people; bots that fill every field get filtered out. */}
       <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
@@ -40,7 +49,9 @@ export function ContactForm() {
         </span>
         <textarea name="message" required rows={6} maxLength={5000} className="field" />
       </label>
-      {state.error && <p className="text-sm text-red-700">{state.error}</p>}
+      {/* A new key after each send: a spam-check token only works once. */}
+      <Turnstile key={state.sent ?? 0} />
+      {state.error && <p role="alert" className="text-sm text-red-700">{state.error}</p>}
       <button type="submit" disabled={pending} className="btn self-start">
         {pending ? "Sending…" : "Send"}
       </button>
