@@ -50,6 +50,10 @@ export function PostListSkeleton() {
   return (
     <main className="mx-auto w-full max-w-2xl px-6 py-12">
       <WritingNav />
+      {/* The year heading's line, so the list doesn't jump when it loads. */}
+      <div className="mb-6 border-b border-neutral-200 pb-2">
+        <div className={`h-4 w-10 ${block}`} />
+      </div>
       <div className="flex flex-col gap-10">
         {Array.from({ length: 4 }, (_, i) => (
           <div key={i}>
