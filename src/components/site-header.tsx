@@ -21,7 +21,7 @@ export function SiteHeader() {
           <NavLink
             key={item.href}
             href={item.href}
-            className="underline-offset-4 hover:text-neutral-900 aria-[current]:text-neutral-900 aria-[current]:underline"
+            className="underline-offset-4 hover:text-neutral-900 aria-[current]:text-neutral-900 aria-[current]:underline has-[[data-pending]]:text-neutral-900 has-[[data-pending]]:underline"
           >
             {item.label}
           </NavLink>

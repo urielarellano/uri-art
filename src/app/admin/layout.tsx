@@ -46,7 +46,7 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
               <NavLink
                 key={item.href}
                 {...item}
-                className="font-medium underline-offset-4 hover:text-neutral-500 aria-[current]:underline"
+                className="font-medium underline-offset-4 hover:text-neutral-500 aria-[current]:underline has-[[data-pending]]:underline"
               >
                 {label}
               </NavLink>

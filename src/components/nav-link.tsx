@@ -1,7 +1,7 @@
 "use client";
 
-import { Suspense, type ComponentProps } from "react";
-import Link from "next/link";
+import { Suspense, type ComponentProps, type ReactNode } from "react";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 
 type Props = Omit<ComponentProps<typeof Link>, "href"> & {
@@ -15,6 +15,9 @@ type Props = Omit<ComponentProps<typeof Link>, "href"> & {
 /**
  * A link that sets aria-current while you're in its section.
  * Style the current state with Tailwind's `aria-[current]:` variant.
+ * Right after a tap, until the new page shows, the link holds a
+ * `data-pending` element: style that with `has-[[data-pending]]:` so the tap
+ * shows at once, even when the page is still loading.
  */
 export function NavLink({ exact, also, ...link }: Props) {
   // On pages whose URL isn't known at build time, the plain link is pre-built
@@ -31,5 +34,19 @@ function CurrentAwareLink({ exact, also = [], ...link }: Props) {
   const inSection = (base: string) => pathname === base || pathname.startsWith(`${base}/`);
   const onPage = pathname === link.href;
   const current = onPage || (!exact && inSection(link.href)) || also.some(inSection);
-  return <Link {...link} aria-current={onPage ? "page" : current ? "true" : undefined} />;
+  return (
+    <Link {...link} aria-current={onPage ? "page" : current ? "true" : undefined}>
+      <PendingMark>{link.children}</PendingMark>
+    </Link>
+  );
+}
+
+/** Marks its link as pending while the page it opens is loading. Adds no box of its own. */
+function PendingMark({ children }: { children: ReactNode }) {
+  const { pending } = useLinkStatus();
+  return (
+    <span className="contents" data-pending={pending || undefined}>
+      {children}
+    </span>
+  );
 }
