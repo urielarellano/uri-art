@@ -1,7 +1,8 @@
 import { notFound, permanentRedirect } from "next/navigation";
-import { Pagination, pageHref } from "@/components/pagination";
+import { BackToTop } from "@/components/back-to-top";
+import { pageHref } from "@/components/pagination";
 import { getAllArt, getArtPage, toViewerItems, type Category } from "@/lib/art";
-import { ArtGrid } from "./art-grid";
+import { ArtGridWithMore } from "./art-grid-more";
 import { ArtNav } from "./art-nav";
 import { ArtViewer } from "./art-viewer";
 import { RememberSection } from "./section-memory";
@@ -10,10 +11,13 @@ export const CATEGORY_LABEL = { finished: "Finished pieces", sketch: "Sketches" 
 
 export const CATEGORY_PATH = { finished: "/art/finished", sketch: "/art/sketches" } as const;
 
-/** Full grid for one category, one page of it. Used by /art/finished and /art/sketches. */
+/**
+ * Full grid for one category, starting at one page of it, with "Load more" for
+ * the next. Used by /art/finished and /art/sketches.
+ */
 export async function CategoryPage({ category, page }: { category: Category; page: number }) {
   const basePath = CATEGORY_PATH[category];
-  const [{ items, totalPages }, all] = await Promise.all([getArtPage(category, page), getAllArt(category)]);
+  const [{ items, totalPages, total }, all] = await Promise.all([getArtPage(category, page), getAllArt(category)]);
   if (page > totalPages) notFound();
 
   return (
@@ -25,9 +29,16 @@ export async function CategoryPage({ category, page }: { category: Category; pag
       />
       {/* The viewer covers the whole category, not just this page of the grid. */}
       <ArtViewer items={toViewerItems(all)}>
-        <ArtGrid items={items} />
+        <ArtGridWithMore
+          category={category}
+          basePath={basePath}
+          page={page}
+          items={items}
+          totalPages={totalPages}
+          total={total}
+        />
       </ArtViewer>
-      <Pagination page={page} totalPages={totalPages} basePath={basePath} />
+      <BackToTop />
     </main>
   );
 }

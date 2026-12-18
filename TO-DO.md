@@ -16,6 +16,13 @@ Show how a finished piece came together.
 - A picked sketch stays in Sketches as its own piece; its page could link back ("Process for: …").
 - **Database:** a `process_items` table (artwork, position, and either an uploaded image or a link to another artwork). Update schema.sql to match.
 
+## Writing: numbered pages (when there are lots of pages)
+Not needed yet: /writing has only a few pages, and Newer/Older is enough. Revisit when there are **more than about 8–10 pages**.
+
+- **Site:** page numbers between Newer and Older at the bottom of /writing, e.g. `← Newer  1 2 3 … 42  Older →`: the first and last page, the current page with one or two on each side, and "…" for the gaps.
+- Writing keeps separate pages rather than a "Load more" button (like art has): reading a post and coming back should land you where you were, which separate pages do and "Load more" doesn't.
+- Only `src/components/pagination.tsx` changes; the pages already exist at `/writing/page/N`.
+
 ## Writing: year pages (when there's enough writing)
 Not needed yet: the /writing list already has year headings. Revisit when the list has **at least 2–3 years and more than 2–3 pages** of posts.
 

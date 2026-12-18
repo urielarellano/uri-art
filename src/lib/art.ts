@@ -149,6 +149,7 @@ export function toViewerItems(items: ViewerSource[]): ViewerArt[] {
     title: a.title,
     slug: a.slug,
     image_path: a.image_path,
+    thumb_path: a.thumb_path,
     image_width: a.image_width,
     image_height: a.image_height,
     hasPage: true,
@@ -168,7 +169,7 @@ export function toSeriesViewerItems(entries: SeriesEntry[], seriesSlug: string):
   );
 }
 
-type ViewerSource = Omit<ArtItem, "category" | "thumb_path">;
+type ViewerSource = Omit<ArtItem, "category" | "thumb_path"> & { thumb_path?: string | null };
 
 /** The viewer shows about this much of a description, then "Read more". */
 const VIEWER_DESCRIPTION = 320;

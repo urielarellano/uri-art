@@ -35,6 +35,8 @@ export type ViewerArt = {
   title: string;
   slug: string;
   image_path: string;
+  /** Small version, usually already downloaded for the grid: shown while the large one loads. */
+  thumb_path?: string | null;
   image_width: number | null;
   image_height: number | null;
   /** False for drafts, which have no public page to link to. */
@@ -53,20 +55,33 @@ export type ViewerArt = {
 const artHref = (item: ViewerArt) => (item.inSeries ? artInSeriesHref(item.slug, item.inSeries) : `/art/${item.slug}`);
 const postHref = (post: ViewerPost) => (post.inSeries ? postInSeriesHref(post.slug, post.inSeries) : `/writing/${post.slug}`);
 
-/** Opens the viewer at a piece. Returns false if the piece isn't in the list. */
-type OpenViewer = (id: string) => boolean;
-const ViewerContext = createContext<OpenViewer | null>(null);
+type Viewer = {
+  /** Opens the viewer at a piece. Returns false if the piece isn't in the list. */
+  open: (id: string) => boolean;
+  /** Starts downloading a piece's large picture, so it's ready (or closer) when opened. */
+  preload: (id: string) => void;
+};
+const ViewerContext = createContext<Viewer | null>(null);
 
 export function ArtViewer({ items, children }: { items: ViewerItem[]; children: React.ReactNode }) {
   const [start, setStart] = useState<number | null>(null);
-  const open: OpenViewer = (id) => {
-    const index = items.findIndex((item) => item.id === id);
-    if (index < 0) return false;
-    setStart(index);
-    return true;
+  const preloaded = useRef(new Set<string>());
+  const viewer: Viewer = {
+    open: (id) => {
+      const index = items.findIndex((item) => item.id === id);
+      if (index < 0) return false;
+      setStart(index);
+      return true;
+    },
+    preload: (id) => {
+      const item = items.find((it) => it.id === id);
+      if (item?.kind !== "art" || preloaded.current.has(id)) return;
+      preloaded.current.add(id);
+      new Image().src = mediaUrl(item.image_path);
+    },
   };
   return (
-    <ViewerContext value={open}>
+    <ViewerContext value={viewer}>
       {children}
       {start !== null && <ViewerDialog items={items} start={start} onClose={() => setStart(null)} />}
     </ViewerContext>
@@ -78,13 +93,18 @@ export function ArtViewer({ items, children }: { items: ViewerItem[]; children: 
  * ctrl/middle-click, search engines and pages without a viewer use `href`.
  */
 export function ViewerLink({ artId, ...link }: ComponentProps<typeof Link> & { artId: string }) {
-  const open = useContext(ViewerContext);
+  const viewer = useContext(ViewerContext);
+  // Hovering, touching or tabbing to a picture starts loading its large version.
+  const preload = () => viewer?.preload(artId);
   return (
     <Link
       {...link}
+      onPointerEnter={preload}
+      onPointerDown={preload}
+      onFocus={preload}
       onClick={(e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        if (open?.(artId)) e.preventDefault();
+        if (viewer?.open(artId)) e.preventDefault();
       }}
     />
   );
@@ -215,13 +235,7 @@ function ViewerDialog({ items, start, onClose }: { items: ViewerItem[]; start: n
                   aria-label={`${it.title || "Untitled"}. ${showInfo ? "Hide" : "Show"} controls`}
                   className="block cursor-pointer"
                 >
-                  <img
-                    src={mediaUrl(it.image_path)}
-                    alt={it.title || "Untitled"}
-                    draggable={false}
-                    style={fitToScreen(it, !showInfo)}
-                    className="block bg-neutral-100 transition-[width] duration-200 motion-reduce:transition-none"
-                  />
+                  <ViewerImage item={it} fill={!showInfo} current={i === index} />
                 </button>
                 {i === index && detailsOpen && <Details item={it} onClose={closeDetails} onLeave={close} />}
               </div>
@@ -294,6 +308,55 @@ function ViewerDialog({ items, start, onClose }: { items: ViewerItem[]; start: n
         </div>
       </div>
     </dialog>
+  );
+}
+
+/**
+ * The large picture. Until it has loaded, the small version (usually already
+ * downloaded for the grid) is shown stretched in its place, so something shows
+ * at once; before that too has loaded, black with a spinner.
+ */
+function ViewerImage({ item, fill, current }: { item: ViewerArt; fill: boolean; current: boolean }) {
+  const [loaded, setLoaded] = useState(false);
+  const [thumbLoaded, setThumbLoaded] = useState(false);
+  return (
+    // Black while loading; afterwards the light grey shows through transparent art, as before.
+    <span className={`relative block min-h-16 min-w-16 ${loaded ? "bg-neutral-100" : "bg-black"}`}>
+      {item.thumb_path && (
+        <img
+          ref={(img) => {
+            if (img?.complete && img.naturalWidth) setThumbLoaded(true);
+          }}
+          src={mediaUrl(item.thumb_path)}
+          alt=""
+          draggable={false}
+          onLoad={() => setThumbLoaded(true)}
+          // Hidden once the large one has faded in, so it doesn't show through transparent parts.
+          className={`absolute inset-0 h-full w-full transition-opacity motion-reduce:transition-none ${loaded ? "opacity-0 delay-200" : ""}`}
+        />
+      )}
+      <img
+        // Already downloaded (e.g. preloaded): no spinner.
+        ref={(img) => {
+          if (img?.complete && img.naturalWidth) setLoaded(true);
+        }}
+        src={mediaUrl(item.image_path)}
+        alt={item.title || "Untitled"}
+        draggable={false}
+        fetchPriority={current ? "high" : "auto"}
+        onLoad={() => setLoaded(true)}
+        style={fitToScreen(item, fill)}
+        className={`relative block transition-[width,opacity] duration-200 motion-reduce:transition-none ${loaded ? "" : "opacity-0"}`}
+      />
+      {!loaded && !thumbLoaded && (
+        <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center">
+          <svg viewBox="0 0 24 24" width="28" height="28" className="motion-safe:animate-spin text-white/70">
+            <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2.5" />
+            <path d="M12 2a10 10 0 0 1 10 10" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+          </svg>
+        </span>
+      )}
+    </span>
   );
 }
 
