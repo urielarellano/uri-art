@@ -52,6 +52,21 @@ export async function uploadLinkPreview(file: File): Promise<UploadedImage> {
   return { imagePath, thumbPath: imagePath, width: PREVIEW_WIDTH, height: PREVIEW_HEIGHT };
 }
 
+/**
+ * The number a title ends with, as typed ("Sketch 035" -> "035"), or null.
+ * Used to show the last sketch number when uploading.
+ */
+export function trailingNumber(title: string): string | null {
+  return title.match(/(\d+)\s*$/)?.[1] ?? null;
+}
+
+/** The highest of these numbers (compared as numbers, kept as typed), or null. */
+export function highestNumber(numbers: (string | null)[]): string | null {
+  let best: string | null = null;
+  for (const n of numbers) if (n !== null && (best === null || Number(n) > Number(best))) best = n;
+  return best;
+}
+
 /** Default title from a file name: "my_drawing-2.png" -> "my drawing 2". */
 export function titleFromFileName(name: string): string {
   return name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();

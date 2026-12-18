@@ -2,13 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { titleFromFileName, uploadImageSet } from "@/lib/images/upload";
+import { IMAGE_ACCEPT, isHeicFile, readableImage } from "@/lib/images/heic";
+import { highestNumber, titleFromFileName, trailingNumber, uploadImageSet } from "@/lib/images/upload";
 import { NEW_SERIES } from "@/lib/series";
 import { discardUpload } from "../../media-actions";
 import { createArtwork, createSeries } from "../actions";
 
 type Series = { id: string; title: string };
-type Status = "ready" | "working" | "done" | "error";
+/** "converting": an iPhone (HEIC) photo being made readable, see readableImage(). */
+type Status = "converting" | "ready" | "working" | "done" | "error";
 type Item = {
   key: string;
   file: File;
@@ -19,7 +21,14 @@ type Item = {
   error?: string;
 };
 
-export function UploadForm({ series: initialSeries, presetSeriesId = "" }: { series: Series[]; presetSeriesId?: string }) {
+type Props = {
+  series: Series[];
+  presetSeriesId?: string;
+  /** The highest number a sketch title ends with ("Sketch 035" -> "035"), if any. */
+  lastSketch: string | null;
+};
+
+export function UploadForm({ series: initialSeries, presetSeriesId = "", lastSketch: initialLastSketch }: Props) {
   const [items, setItems] = useState<Item[]>([]);
   const [category, setCategory] = useState<"sketch" | "finished">("finished");
   const [seriesList, setSeriesList] = useState(initialSeries);
@@ -29,7 +38,12 @@ export function UploadForm({ series: initialSeries, presetSeriesId = "" }: { ser
   const [published, setPublished] = useState(true);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
+  const [lastSketch, setLastSketch] = useState(initialLastSketch);
   const inputRef = useRef<HTMLInputElement>(null);
+  // HEIC conversions run one after another, even across several picks, to keep memory low.
+  const conversions = useRef(Promise.resolve());
+  // Items removed from the list, so a waiting conversion skips them.
+  const removed = useRef(new Set<string>());
 
   // Free the preview images when the page closes.
   const itemsRef = useRef(items);
@@ -41,28 +55,48 @@ export function UploadForm({ series: initialSeries, presetSeriesId = "" }: { ser
   const addFiles = (files: FileList | null) => {
     if (!files) return;
     const added = Array.from(files)
-      .filter((f) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name))
-      .map((file) => ({
-        key: `${file.name}-${file.size}-${file.lastModified}-${Math.random()}`,
-        file,
-        preview: URL.createObjectURL(file),
-        title: titleFromFileName(file.name),
-        description: "",
-        status: "ready" as Status,
-      }));
+      .filter((f) => f.type.startsWith("image/") || isHeicFile(f))
+      .map((file) => {
+        const heic = isHeicFile(file);
+        return {
+          key: `${file.name}-${file.size}-${file.lastModified}-${Math.random()}`,
+          file,
+          preview: heic ? "" : URL.createObjectURL(file),
+          title: titleFromFileName(file.name),
+          description: "",
+          status: (heic ? "converting" : "ready") as Status,
+        };
+      });
     setItems((prev) => [...prev.filter((i) => i.status !== "done"), ...added]);
     if (inputRef.current) inputRef.current.value = "";
+    for (const item of added.filter((i) => i.status === "converting")) {
+      conversions.current = conversions.current.then(() => convert(item.key, item.file));
+    }
+  };
+
+  const convert = async (key: string, file: File) => {
+    if (removed.current.has(key)) return;
+    try {
+      const readable = await readableImage(file);
+      if (removed.current.has(key)) return;
+      update(key, { file: readable, preview: URL.createObjectURL(readable), status: "ready" });
+    } catch (e) {
+      // The upload tries again and shows the same message if it still fails.
+      update(key, { status: "error", error: e instanceof Error ? e.message : "Couldn't read this picture." });
+    }
   };
 
   const update = (key: string, patch: Partial<Item>) =>
     setItems((prev) => prev.map((i) => (i.key === key ? { ...i, ...patch } : i)));
 
-  const remove = (key: string) =>
+  const remove = (key: string) => {
+    removed.current.add(key);
     setItems((prev) => {
       const item = prev.find((i) => i.key === key);
       if (item) URL.revokeObjectURL(item.preview);
       return prev.filter((i) => i.key !== key);
     });
+  };
 
   const upload = async () => {
     setFormError("");
@@ -85,7 +119,8 @@ export function UploadForm({ series: initialSeries, presetSeriesId = "" }: { ser
       for (const item of itemsRef.current.filter((i) => i.status === "ready" || i.status === "error")) {
         update(item.key, { status: "working", error: undefined });
         try {
-          const uploaded = await uploadImageSet(item.file, "art");
+          // Already done for most; tries again for a HEIC photo that failed to convert.
+          const uploaded = await uploadImageSet(await readableImage(item.file), "art");
           const result = await createArtwork({
             title: item.title,
             category,
@@ -100,6 +135,7 @@ export function UploadForm({ series: initialSeries, presetSeriesId = "" }: { ser
             throw new Error(result.error);
           }
           update(item.key, { status: "done" });
+          if (category === "sketch") setLastSketch((last) => highestNumber([last, trailingNumber(item.title)]));
         } catch (e) {
           update(item.key, { status: "error", error: e instanceof Error ? e.message : "Upload failed." });
         }
@@ -111,6 +147,7 @@ export function UploadForm({ series: initialSeries, presetSeriesId = "" }: { ser
 
   const pending = items.filter((i) => i.status === "ready" || i.status === "error").length;
   const done = items.filter((i) => i.status === "done").length;
+  const converting = items.filter((i) => i.status === "converting").length;
 
   return (
     <div className="flex flex-col gap-8">
@@ -118,12 +155,17 @@ export function UploadForm({ series: initialSeries, presetSeriesId = "" }: { ser
         <input
           ref={inputRef}
           type="file"
-          accept="image/*"
+          accept={IMAGE_ACCEPT}
           multiple
           onChange={(e) => addFiles(e.target.files)}
           className="hidden"
           id="art-files"
         />
+        {lastSketch && (
+          <p className="mb-3 text-sm text-neutral-500">
+            Last sketch number: <span className="font-medium text-neutral-900">{lastSketch}</span>
+          </p>
+        )}
         <label htmlFor="art-files" className="btn inline-block cursor-pointer">
           {items.length ? "Add more pictures" : "Choose pictures"}
         </label>
@@ -133,7 +175,11 @@ export function UploadForm({ series: initialSeries, presetSeriesId = "" }: { ser
         <ul className="flex flex-col gap-4">
           {items.map((item) => (
             <li key={item.key} className="flex items-start gap-4">
-              <img src={item.preview} alt="" className="h-20 w-20 shrink-0 rounded object-cover bg-neutral-100" />
+              {item.preview ? (
+                <img src={item.preview} alt="" className="h-20 w-20 shrink-0 rounded object-cover bg-neutral-100" />
+              ) : (
+                <span className="h-20 w-20 shrink-0 animate-pulse rounded bg-neutral-100" />
+              )}
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <input
                   value={item.title}
@@ -153,12 +199,13 @@ export function UploadForm({ series: initialSeries, presetSeriesId = "" }: { ser
                   className="field w-full text-sm"
                 />
                 <span className="text-xs text-neutral-500">
+                  {item.status === "converting" && "Preparing (iPhone photo)…"}
                   {item.status === "working" && "Uploading…"}
                   {item.status === "done" && <span className="text-green-700">Uploaded</span>}
                   {item.status === "error" && <span className="text-red-700">{item.error}</span>}
                 </span>
               </div>
-              {(item.status === "ready" || item.status === "error") && !busy && (
+              {(item.status === "ready" || item.status === "error" || item.status === "converting") && !busy && (
                 <button type="button" onClick={() => remove(item.key)} className="text-sm text-neutral-500" aria-label="Remove">
                   ✕
                 </button>
@@ -168,7 +215,7 @@ export function UploadForm({ series: initialSeries, presetSeriesId = "" }: { ser
         </ul>
       )}
 
-      {pending > 0 && (
+      {pending + converting > 0 && (
         <fieldset disabled={busy} className="flex flex-col gap-5 border-t border-neutral-200 pt-6">
           <legend className="sr-only">Settings for these pictures</legend>
           <div className="flex gap-6 text-sm">
@@ -213,13 +260,17 @@ export function UploadForm({ series: initialSeries, presetSeriesId = "" }: { ser
           </label>
 
           {formError && <p className="text-sm text-red-700">{formError}</p>}
-          <button type="button" onClick={upload} className="btn self-start">
-            {busy ? "Uploading…" : `Upload ${pending} picture${pending === 1 ? "" : "s"}`}
+          <button type="button" onClick={upload} disabled={converting > 0} className="btn self-start">
+            {busy
+              ? "Uploading…"
+              : converting > 0
+                ? `Preparing ${converting} iPhone photo${converting === 1 ? "" : "s"}…`
+                : `Upload ${pending} picture${pending === 1 ? "" : "s"}`}
           </button>
         </fieldset>
       )}
 
-      {done > 0 && !busy && pending === 0 && (
+      {done > 0 && !busy && pending === 0 && converting === 0 && (
         <p className="text-sm">
           {done} uploaded.{" "}
           {seriesId && seriesId !== NEW_SERIES ? (

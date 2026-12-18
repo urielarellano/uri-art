@@ -4,6 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { discardUpload } from "@/app/admin/media-actions";
 import type { ImageFolder } from "@/lib/images/paths";
+import { IMAGE_ACCEPT, readableImage } from "@/lib/images/heic";
 import { uploadImageSet, uploadLinkPreview, type UploadedImage } from "@/lib/images/upload";
 
 type Props = {
@@ -26,11 +27,12 @@ export function ImageField({ folder, currentUrl, save, remove, kind = "image" }:
   const [error, setError] = useState("");
   const [removing, startRemove] = useTransition();
 
-  const onPick = async (file: File | undefined) => {
-    if (!file) return;
+  const onPick = async (picked: File | undefined) => {
+    if (!picked) return;
     setError("");
     setStatus("uploading");
     try {
+      const file = await readableImage(picked);
       const uploaded = kind === "link-preview" ? await uploadLinkPreview(file) : await uploadImageSet(file, folder);
       const result = await save(uploaded);
       if (result.error) {
@@ -56,7 +58,7 @@ export function ImageField({ folder, currentUrl, save, remove, kind = "image" }:
         <input
           ref={inputRef}
           type="file"
-          accept="image/*"
+          accept={IMAGE_ACCEPT}
           className="hidden"
           onChange={(e) => onPick(e.target.files?.[0])}
           disabled={busy}

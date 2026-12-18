@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
+import { highestNumber, trailingNumber } from "@/lib/images/upload";
 import { UploadForm } from "./upload-form";
 
 /** ?series=<id> preselects a series (used by "Upload new art" on a series page). */
@@ -23,7 +24,12 @@ export default function NewArtPage({ searchParams }: PageProps<"/admin/art/new">
 async function UploadFormWithSeries({ searchParams }: Pick<PageProps<"/admin/art/new">, "searchParams">) {
   const { series: wanted } = await searchParams;
   const { supabase } = await requireAdmin();
-  const { data: series } = await supabase.from("series").select("id, title").order("title");
+  const [{ data: series }, { data: sketches }] = await Promise.all([
+    supabase.from("series").select("id, title").order("title"),
+    // Drafts too, so a number isn't reused.
+    supabase.from("artworks").select("title").eq("category", "sketch"),
+  ]);
   const preset = series?.find((s) => s.id === wanted)?.id;
-  return <UploadForm key={preset} series={series ?? []} presetSeriesId={preset} />;
+  const lastSketch = highestNumber((sketches ?? []).map((s) => trailingNumber(s.title)));
+  return <UploadForm key={preset} series={series ?? []} presetSeriesId={preset} lastSketch={lastSketch} />;
 }
