@@ -37,6 +37,7 @@ export function AddToSeries({ seriesId, options }: { seriesId: string; options: 
           title="Add to this series"
           action="Add to series"
           items={options}
+          dateFilter="year"
           onPick={add}
           onClose={() => setOpen(false)}
         />

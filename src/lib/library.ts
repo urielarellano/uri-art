@@ -73,7 +73,7 @@ export function filterLibrary<T extends PickItem>(items: T[], { search, type, se
       (item.title || "Untitled").toLowerCase().includes(query) &&
       (type === "all" || item.kind === type || item.category === type) &&
       (!series || (series === "none" ? !item.series.length : item.series.some((name) => series === `in:${name}`))) &&
-      (!month || monthOf(item) === month),
+      (!month || item.date.startsWith(month)),
   );
 }
 

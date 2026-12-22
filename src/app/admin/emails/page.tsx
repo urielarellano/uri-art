@@ -4,7 +4,7 @@ import { Collapsible } from "@/components/admin/collapsible";
 import { ConfirmDelete } from "@/components/admin/confirm-delete";
 import { requireAdmin } from "@/lib/auth";
 import { loadEmailSettings } from "@/lib/email/queue";
-import { ensureUpcomingWeekly, loadWeeklySettings, nextSlot } from "@/lib/email/weekly";
+import { ensureUpcomingWeekly, findWeeklyDraft, loadWeeklySettings, nextSlot } from "@/lib/email/weekly";
 import { formatPostDate } from "@/lib/posts";
 import { formatInZone } from "@/lib/timezone";
 import { DEFAULT_SIGNUP } from "@/lib/subscribers";
@@ -172,12 +172,17 @@ const EMAIL_STATUS = {
 
 async function EmailList() {
   const { supabase } = await requireAdmin();
-  const { data, error } = await supabase
-    .from("emails")
-    .select("id, subject, kind, status, scheduled_at, sent_at, updated_at")
-    .or("kind.eq.manual,status.neq.draft") // The weekly draft waiting for its time is shown separately, above.
-    .order("updated_at", { ascending: false })
-    .limit(50);
+  // One round trip for all three, instead of one after another.
+  const [{ data, error }, weekly, draft] = await Promise.all([
+    supabase
+      .from("emails")
+      .select("id, subject, kind, status, scheduled_at, sent_at, updated_at")
+      .or("kind.eq.manual,status.neq.draft") // The weekly draft waiting for its time is shown separately, above.
+      .order("updated_at", { ascending: false })
+      .limit(50),
+    loadWeeklySettings(supabase),
+    findWeeklyDraft(supabase),
+  ]);
   if (error) {
     const missing = error.code === "42P01" || error.code === "PGRST205";
     return (
@@ -186,9 +191,8 @@ async function EmailList() {
       </p>
     );
   }
-  const { timezone } = await loadEmailSettings(supabase);
-  const weekly = await loadWeeklySettings(supabase);
-  const upcoming = await ensureUpcomingWeekly(supabase, weekly);
+  const timezone = weekly.timezone;
+  const upcoming = await ensureUpcomingWeekly(supabase, weekly, draft);
   return (
     <div className="flex flex-col gap-4">
       {upcoming && (

@@ -1,69 +1,33 @@
-"use client";
-
-import { useSyncExternalStore, type ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
+import { cookies } from "next/headers";
+import { CollapsibleShell } from "./collapsible-shell";
 
 /**
- * An admin section that opens and closes by clicking its title, and stays as
- * it was left when moving between admin tabs (or coming back later): kept in
- * this browser's localStorage under `id`.
+ * An admin section that opens and closes by clicking its title, and stays as it
+ * was left (kept in a cookie under `id`, see collapsible-shell.tsx).
+ *
+ * The server reads that cookie, so a section that's closed is never even
+ * fetched or rendered: the page doesn't wait for data nobody is looking at.
+ * Opening one loads it then.
  */
-export function Collapsible({ id, title, defaultOpen = false, children }: { id: string; title: string; defaultOpen?: boolean; children: ReactNode }) {
-  const key = `admin-open:${id}`;
-  const saved = useSyncExternalStore(subscribe, () => read(key), () => null);
-  const open = saved === null ? defaultOpen : saved === "1";
-  const toggle = () => {
-    try {
-      localStorage.setItem(key, open ? "0" : "1");
-    } catch {
-      // Storage blocked: it still toggles for now (below).
-      fallback.set(key, open ? "0" : "1");
-    }
-    window.dispatchEvent(new Event(CHANGE));
-  };
-
+export function Collapsible(props: { id: string; title: string; defaultOpen?: boolean; children: ReactNode }) {
   return (
-    <section className="border-b border-neutral-200 pb-2">
-      <h2>
-        <button
-          type="button"
-          onClick={toggle}
-          aria-expanded={open}
-          className="flex w-full items-center justify-between gap-4 py-3 text-left text-xl hover:text-neutral-600"
-        >
-          {title}
-          <svg
-            viewBox="0 0 16 16"
-            width="16"
-            height="16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-            className={`shrink-0 text-neutral-500 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
-          >
-            <path d="m3 6 5 5 5-5" />
-          </svg>
-        </button>
-      </h2>
-      {open && <div className="pb-6 pt-2">{children}</div>}
-    </section>
+    <Suspense fallback={<CollapsibleShell id={props.id} title={props.title} open={props.defaultOpen ?? false} />}>
+      <Section {...props} />
+    </Suspense>
   );
 }
 
-const CHANGE = "admin-collapsible";
-const fallback = new Map<string, string>();
-
-function read(key: string): string | null {
-  try {
-    return localStorage.getItem(key) ?? fallback.get(key) ?? null;
-  } catch {
-    return fallback.get(key) ?? null;
-  }
+async function Section({ id, title, defaultOpen = false, children }: { id: string; title: string; defaultOpen?: boolean; children: ReactNode }) {
+  const saved = (await cookies()).get(COOKIE)?.value ?? "";
+  const mine = saved.split(",").find((entry) => entry.startsWith(`${id}:`));
+  const open = mine ? mine.endsWith(":1") : defaultOpen;
+  return (
+    <CollapsibleShell id={id} title={title} open={open}>
+      {open ? children : null}
+    </CollapsibleShell>
+  );
 }
 
-function subscribe(onChange: () => void) {
-  window.addEventListener(CHANGE, onChange);
-  return () => window.removeEventListener(CHANGE, onChange);
-}
+/** Holds "id:1" (open) or "id:0" (closed) for every section toggled so far, comma separated. */
+export const COOKIE = "admin-open";

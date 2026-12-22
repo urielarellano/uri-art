@@ -15,16 +15,23 @@ type Props<T extends PickItem> = {
   note?: (picked: T[]) => string | false;
   /** Re-read the list when coming back to this tab, and link to the upload page. */
   refresh?: () => Promise<void>;
+  /** Filter by "month" (default) or just "year". */
+  dateFilter?: "month" | "year";
+  /** There are more pieces on the server than `items` holds: shows a "Load more" button. */
+  hasMore?: boolean;
+  onLoadMore?: () => Promise<void>;
   onPick: (picked: T[]) => void;
   onClose: () => void;
 };
 
 /** Window to pick art and posts, with search and filters. Keeps the order they're clicked in. */
 export function LibraryPicker<T extends PickItem>(props: Props<T>) {
-  const { title, items, single, action = "Add", note, refresh, onPick, onClose } = props;
+  const { title, items, single, action = "Add", note, refresh, hasMore, onLoadMore, dateFilter = "month", onPick, onClose } = props;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [filter, setFilter] = useState<LibraryFilter>(NO_FILTER);
   const [pickedIds, setPickedIds] = useState<string[]>([]);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     const dialog = dialogRef.current!;
@@ -49,7 +56,7 @@ export function LibraryPicker<T extends PickItem>(props: Props<T>) {
   const hasArt = items.some((i) => i.kind === "art");
   const hasSeries = items.some((i) => i.kind === "series");
   const seriesNames = [...new Set(items.flatMap((i) => i.series))].sort((a, b) => a.localeCompare(b));
-  const months = [...new Set(items.map(monthOf))].sort().reverse();
+  const months = [...new Set(items.map((item) => monthOf(item).slice(0, dateFilter === "year" ? 4 : 7)))].sort().reverse();
 
   const click = (item: T) => {
     if (single) return onPick([item]);
@@ -114,13 +121,13 @@ export function LibraryPicker<T extends PickItem>(props: Props<T>) {
           <select
             value={filter.month}
             onChange={(e) => set({ month: e.target.value })}
-            aria-label="Month"
+            aria-label={dateFilter === "year" ? "Year" : "Month"}
             className="field min-w-0"
           >
-            <option value="">Any date</option>
+            <option value="">{dateFilter === "year" ? "Any year" : "Any date"}</option>
             {months.map((month) => (
               <option key={month} value={month}>
-                {monthName(month)}
+                {dateFilter === "year" ? month : monthName(month)}
               </option>
             ))}
           </select>
@@ -137,6 +144,34 @@ export function LibraryPicker<T extends PickItem>(props: Props<T>) {
             </ul>
           ) : (
             <p className="text-sm text-neutral-500">{items.length ? "No matches." : "Nothing to pick from yet."}</p>
+          )}
+          {hasMore && onLoadMore && (
+            <div className="flex flex-col items-start gap-1 p-1 pt-4">
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={async () => {
+                  setLoadingMore(true);
+                  setLoadError(false);
+                  try {
+                    await onLoadMore();
+                  } catch {
+                    setLoadError(true);
+                  } finally {
+                    setLoadingMore(false);
+                  }
+                }}
+                className="btn-secondary"
+              >
+                {loadingMore ? "Loading…" : "Load more"}
+              </button>
+              <p className="text-xs text-neutral-500">
+                {filter.search || filter.type !== "all" || filter.series || filter.month
+                  ? "Search and filters only look through what's loaded so far."
+                  : "Older art isn't loaded yet."}
+              </p>
+              {loadError && <p className="text-xs text-red-700">Couldn&apos;t load more. Try again.</p>}
+            </div>
           )}
         </div>
 

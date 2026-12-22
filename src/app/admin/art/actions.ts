@@ -3,6 +3,7 @@
 import { updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { ADMIN_ART_MORE, queryAdminArt, parseArtFilters, type AdminArtTile } from "@/lib/admin-art";
 import { requireAdmin } from "@/lib/auth";
 import { isUploadedImagePath } from "@/lib/images/paths";
 import { insertSeries, joinSeries } from "@/lib/series-admin";
@@ -157,4 +158,10 @@ async function uniqueSlug(supabase: SupabaseClient, base: string): Promise<strin
 function firstFree(base: string, taken: Set<string>): string {
   if (!taken.has(base)) return base;
   for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
+}
+
+/** The next page of the admin art grid, for its "Load more" button. */
+export async function loadMoreArt(filters: unknown, offset: number): Promise<{ tiles: AdminArtTile[]; total: number; error?: string }> {
+  const { supabase } = await requireAdmin();
+  return queryAdminArt(supabase, parseArtFilters((filters ?? {}) as Record<string, unknown>), offset, ADMIN_ART_MORE);
 }

@@ -8,12 +8,12 @@ import { ThumbnailField } from "@/components/admin/thumbnail-field";
 import { PostBody } from "@/components/post-body";
 import { PostImage } from "@/components/post-image";
 import { requireAdmin } from "@/lib/auth";
-import { cleanContent, type PostContent } from "@/lib/post-doc";
+import { artIdsIn, cleanContent, type PostContent } from "@/lib/post-doc";
 import { isScheduled } from "@/lib/publish-time";
 import { ITEM_SERIES, seriesOfAdmin } from "@/lib/series-admin";
 import { getThumbnailOptions } from "@/lib/thumbnails";
 import { deletePost, removePostImage, resyncPost, setPostImage, setPostImageFrom } from "../actions";
-import { getArtChoices, getVersion, listVersions, publishPost, saveDraft, unpublishPost } from "../editor-actions";
+import { getArtByIds, getArtPage, getVersion, listVersions, publishPost, saveDraft, unpublishPost } from "../editor-actions";
 import { PostEditor } from "./post-editor";
 import { PostSettingsForm } from "./post-settings-form";
 
@@ -28,21 +28,27 @@ export default function EditPostPage({ params }: PageProps<"/admin/posts/[id]">)
 async function EditPost({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { supabase } = await requireAdmin();
-  const { data: post } = await supabase
-    .from("posts")
-    .select(
-      `id, title, slug, excerpt, published, published_at, content_html, source_doc_id, synced_at, image_path, thumb_path, image_width, image_height, body, ${ITEM_SERIES}`,
-    )
-    .eq("id", id)
-    .maybeSingle();
+  // All the page's queries at once, instead of one after another.
+  const [{ data: post }, { data: draft, error: draftError }, { data: series }, thumbnailOptions, firstArtPage] = await Promise.all([
+    supabase
+      .from("posts")
+      .select(
+        `id, title, slug, excerpt, published, published_at, content_html, source_doc_id, synced_at, image_path, thumb_path, image_width, image_height, body, ${ITEM_SERIES}`,
+      )
+      .eq("id", id)
+      .maybeSingle(),
+    // Posts written in the admin have a working copy; Google Doc posts don't.
+    supabase.from("post_drafts").select("title, slug, excerpt, body, revision").eq("post_id", id).maybeSingle(),
+    supabase.from("series").select("id, title").order("title"),
+    getThumbnailOptions(supabase, id),
+    getArtPage(0),
+  ]);
   if (!post) notFound();
-  // Posts written in the admin have a working copy; Google Doc posts don't.
-  const { data: draft, error: draftError } = await supabase
-    .from("post_drafts")
-    .select("title, slug, excerpt, body, revision")
-    .eq("post_id", id)
-    .maybeSingle();
-  const { data: series } = await supabase.from("series").select("id, title").order("title");
+  // The art already in the post has to be known too, even if it's not on the first page.
+  const usedArt = draft ? artIdsIn(cleanContent(draft as unknown as PostContent).body) : [];
+  const loadedIds = new Set(firstArtPage.items.map((a) => a.id));
+  const missingArt = usedArt.filter((artId) => !loadedIds.has(artId));
+  const artChoices = missingArt.length ? [...firstArtPage.items, ...(await getArtByIds(missingArt))] : firstArtPage.items;
   if (draftError) return <p className="text-sm text-red-700">Couldn&apos;t load this post: {draftError.message}</p>;
 
   return (
@@ -75,7 +81,7 @@ async function EditPost({ params }: { params: Promise<{ id: string }> }) {
         help="Shown in the writing list and at the top of the post's page. Saves right away."
         currentPath={post.thumb_path}
         folder="post-thumbs"
-        options={await getThumbnailOptions(supabase, post.id)}
+        options={thumbnailOptions}
         upload={setPostImage.bind(null, post.id)}
         pick={setPostImageFrom.bind(null, post.id)}
         remove={removePostImage.bind(null, post.id)}
@@ -90,14 +96,17 @@ async function EditPost({ params }: { params: Promise<{ id: string }> }) {
           revision={draft.revision}
           scheduledFor={isScheduled(post) ? post.published_at : null}
           live={post.published ? cleanContent({ ...post, excerpt: post.excerpt ?? "" } as PostContent) : null}
-          art={await getArtChoices()}
+          art={artChoices}
+          artHasMore={firstArtPage.hasMore}
+          artPaged={firstArtPage.items.length}
           actions={{
             save: saveDraft,
             publish: publishPost,
             unpublish: unpublishPost,
             listVersions,
             getVersion,
-            getArt: getArtChoices,
+            getArtPage,
+            getArtByIds,
           }}
         />
       ) : (

@@ -23,17 +23,20 @@ export default function EmailPage({ params }: PageProps<"/admin/emails/[id]">) {
 async function Email({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { supabase } = await requireAdmin();
-  const { data: email } = await supabase.from("emails").select("id, subject, preheader, blocks, status, kind, weekly_held, scheduled_at, sent_at").eq("id", id).maybeSingle();
+  // Everything the page needs in one round trip, instead of one query after another.
+  const [{ data: email }, settings, weeklySettings, { data: first }, { count }] = await Promise.all([
+    supabase
+      .from("emails")
+      .select("id, subject, preheader, blocks, status, kind, weekly_held, scheduled_at, sent_at")
+      .eq("id", id)
+      .maybeSingle(),
+    loadEmailSettings(supabase),
+    loadWeeklySettings(supabase),
+    supabase.from("subscribers").select("first_name").eq("status", "confirmed").order("confirmed_at", { ascending: true }).limit(1).maybeSingle(),
+    supabase.from("subscribers").select("id", { count: "exact", head: true }).eq("status", "confirmed"),
+  ]);
   if (!email) notFound();
-  const settings = await loadEmailSettings(supabase);
   const blocks = cleanBlocks(email.blocks);
-  const { data: first } = await supabase
-    .from("subscribers")
-    .select("first_name")
-    .eq("status", "confirmed")
-    .order("confirmed_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
   const common = { footer: settings.footer, fallbackName: settings.fallbackName, siteUrl: siteUrl(), previewName: first?.first_name ?? "" };
 
   const back = (
@@ -56,8 +59,7 @@ async function Email({ params }: { params: Promise<{ id: string }> }) {
   }
 
   const isWeekly = email.kind === "weekly" && email.status === "draft";
-  const weekly = isWeekly ? await loadWeeklySettings(supabase) : null;
-  const { count } = await supabase.from("subscribers").select("id", { count: "exact", head: true }).eq("status", "confirmed");
+  const weekly = isWeekly ? weeklySettings : null;
   return (
     // On wide screens, breaks out of the admin's narrow column (centered, up to 76rem) to fit the editor and preview side by side.
     <div className="flex flex-col gap-6 lg:relative lg:left-1/2 lg:w-[min(76rem,calc(100vw-3rem))] lg:-translate-x-1/2">

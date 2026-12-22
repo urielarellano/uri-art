@@ -180,21 +180,40 @@ export async function getVersion(versionId: string): Promise<PostContent | null>
 }
 
 /** All uploaded art, newest first, for the "Add art" window. */
-export async function getArtChoices(): Promise<ArtChoice[]> {
-  const { supabase } = await requireAdmin();
-  const { data, error } = await supabase
-    .from("artworks")
-    .select(
-      "id, title, image_path, thumb_path, image_width, image_height, published, created_at, category, made_on, series_items(series(title))",
-    )
-    .order("created_at", { ascending: false });
-  if (error) throw new Error(error.message);
-  return data.map((a) => ({
-    ...toLibraryItem("art", a),
+const ART_FIELDS =
+  "id, title, image_path, thumb_path, image_width, image_height, published, created_at, category, made_on, series_items(series(title))";
+/** Artworks fetched per page for the "Add art" window. */
+const ART_PAGE = 48;
+
+const toArtChoices = (rows: Record<string, any>[]): ArtChoice[] => // eslint-disable-line @typescript-eslint/no-explicit-any
+  rows.map((a) => ({
+    ...toLibraryItem("art", a as Parameters<typeof toLibraryItem>[1]),
     image_path: a.image_path,
     image_width: a.image_width,
     image_height: a.image_height,
   }));
+
+/** One page of art for the "Add art" window, newest first. `hasMore` is true if there's another page after it. */
+export async function getArtPage(offset: number): Promise<{ items: ArtChoice[]; hasMore: boolean }> {
+  const { supabase } = await requireAdmin();
+  const start = Math.max(0, Math.floor(offset) || 0);
+  const { data, error } = await supabase
+    .from("artworks")
+    .select(ART_FIELDS)
+    .order("created_at", { ascending: false })
+    .range(start, start + ART_PAGE); // One more than a page, to know if there's more.
+  if (error) throw new Error(error.message);
+  return { items: toArtChoices(data.slice(0, ART_PAGE)), hasMore: data.length > ART_PAGE };
+}
+
+/** Specific artworks (the ones already in a post), whichever page they'd be on. */
+export async function getArtByIds(ids: string[]): Promise<ArtChoice[]> {
+  const { supabase } = await requireAdmin();
+  const wanted = ids.filter((id) => typeof id === "string").slice(0, 200);
+  if (!wanted.length) return [];
+  const { data, error } = await supabase.from("artworks").select(ART_FIELDS).in("id", wanted);
+  if (error) throw new Error(error.message);
+  return toArtChoices(data);
 }
 
 // ---------- internals ----------

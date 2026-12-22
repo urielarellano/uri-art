@@ -97,15 +97,31 @@ export async function weeklyItems(supabase: SupabaseClient, from: string | null,
   ];
 }
 
-/** The draft waiting for the next send time; made if there isn't one (and the weekly update is on). */
+type WeeklyDraftRow = { id: string; subject: string; blocks: unknown; weekly_held: boolean };
+
+/** The weekly draft waiting for its send time, if there is one (a query to run alongside others, then pass to ensureUpcomingWeekly). */
+export async function findWeeklyDraft(supabase: SupabaseClient): Promise<WeeklyDraftRow | null> {
+  const { data } = await supabase
+    .from("emails")
+    .select("id, subject, blocks, weekly_held")
+    .eq("kind", "weekly")
+    .eq("status", "draft")
+    .limit(1)
+    .maybeSingle();
+  return data;
+}
+
+/**
+ * The draft waiting for the next send time; made if there isn't one (and the weekly update is on).
+ * Pass `found` when the draft was already looked up, to save a round trip.
+ */
 export async function ensureUpcomingWeekly(
   supabase: SupabaseClient,
   settings: WeeklySettings,
+  found?: WeeklyDraftRow | null,
 ): Promise<{ id: string; subject: string; blocks: EmailBlock[]; held: boolean } | null> {
   if (!settings.on) return null;
-  const find = () =>
-    supabase.from("emails").select("id, subject, blocks, weekly_held").eq("kind", "weekly").eq("status", "draft").limit(1).maybeSingle();
-  let { data } = await find();
+  let data: WeeklyDraftRow | null = found === undefined ? await findWeeklyDraft(supabase) : found;
   if (!data) {
     const created = await supabase
       .from("emails")

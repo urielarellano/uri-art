@@ -8,7 +8,7 @@ import { DateTimeInput } from "@/components/admin/date-time-input";
 import { LibraryPicker } from "@/components/admin/library-picker";
 import { LocalTime } from "@/components/admin/local-time";
 import { DraftSaver, type Keep, type SaveResult } from "@/lib/draft-saver";
-import { cleanDoc, sameContent, type PostContent, type PostDoc } from "@/lib/post-doc";
+import { artIdsIn, cleanDoc, sameContent, type PostContent, type PostDoc } from "@/lib/post-doc";
 import type { ArtChoice, PublishResult, VersionInfo } from "../editor-actions";
 import { ArtContext, ArtNode, insertArt } from "./art-node";
 import { PostHistory } from "./post-history";
@@ -19,7 +19,10 @@ export type EditorActions = {
   unpublish: (postId: string) => Promise<{ error?: string }>;
   listVersions: (postId: string) => Promise<VersionInfo[]>;
   getVersion: (versionId: string) => Promise<PostContent | null>;
-  getArt: () => Promise<ArtChoice[]>;
+  /** A page of art, newest first, starting after `offset` pieces. */
+  getArtPage: (offset: number) => Promise<{ items: ArtChoice[]; hasMore: boolean }>;
+  /** Specific artworks, for ones in the post that aren't on a loaded page. */
+  getArtByIds: (ids: string[]) => Promise<ArtChoice[]>;
 };
 
 type Props = {
@@ -31,6 +34,10 @@ type Props = {
   /** When a scheduled post goes live (ISO); null if it isn't scheduled. */
   scheduledFor: string | null;
   art: ArtChoice[];
+  /** More art than `art` holds (it's loaded a page at a time). */
+  artHasMore: boolean;
+  /** How many pieces of `art` came from paging (the rest are ones already in the post). */
+  artPaged: number;
   actions: EditorActions;
 };
 
@@ -64,7 +71,7 @@ function show(editor: Editor, body: PostDoc) {
   editor.commands.setContent(forEditor(body), { emitUpdate: false });
 }
 
-export function PostEditor({ postId, draft, revision, live, scheduledFor, art: initialArt, actions }: Props) {
+export function PostEditor({ postId, draft, revision, live, scheduledFor, art: initialArt, artHasMore, artPaged, actions }: Props) {
   const [saver] = useState(
     () =>
       new DraftSaver({
@@ -81,6 +88,7 @@ export function PostEditor({ postId, draft, revision, live, scheduledFor, art: i
 
   const [content, setContent] = useState(saver.latest);
   const [art, setArt] = useState(initialArt);
+  const [moreArt, setMoreArt] = useState({ hasMore: artHasMore, paged: artPaged });
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ error?: string; ok?: string }>({});
@@ -90,11 +98,34 @@ export function PostEditor({ postId, draft, revision, live, scheduledFor, art: i
   const [scheduleAt, setScheduleAt] = useState<string | null>(null);
 
   const artById = useMemo(() => new Map(art.map((a) => [a.id, a])), [art]);
-  const { getArt, listVersions } = actions;
+  const { getArtPage, getArtByIds, listVersions } = actions;
+  /** Adds pieces not in the list yet, at the end or (new uploads) at the front. */
+  const mergeArt = useCallback((incoming: ArtChoice[], atFront = false) => {
+    setArt((current) => {
+      const known = new Set(current.map((a) => a.id));
+      const fresh = incoming.filter((a) => !known.has(a.id));
+      if (!fresh.length) return current;
+      return atFront ? [...fresh, ...current] : [...current, ...fresh];
+    });
+  }, []);
   const refreshArt = useCallback(async () => {
-    await getArt().then(setArt, () => {}); // Keep the old list if this fails.
-  }, [getArt]);
+    // Pieces uploaded meanwhile (in another tab) show up at the top. Keep the old list if this fails.
+    await getArtPage(0).then(({ items }) => mergeArt(items, true), () => {});
+  }, [getArtPage, mergeArt]);
+  const loadMoreArt = useCallback(async () => {
+    const { items, hasMore } = await getArtPage(moreArt.paged);
+    mergeArt(items);
+    setMoreArt({ hasMore, paged: moreArt.paged + items.length });
+  }, [getArtPage, mergeArt, moreArt.paged]);
   const loadVersions = useCallback(() => listVersions(postId), [listVersions, postId]);
+
+  // Art in the post (including after restoring an older version) must be known to draw it, even if it's not on a loaded page.
+  const usedArtKey = artIdsIn(content.body).join(",");
+  useEffect(() => {
+    const known = new Set(art.map((a) => a.id));
+    const missing = usedArtKey ? usedArtKey.split(",").filter((id) => !known.has(id)) : [];
+    if (missing.length) void getArtByIds(missing).then((items) => mergeArt(items), () => {});
+  }, [usedArtKey, art, getArtByIds, mergeArt]);
 
   const edit = (change: Partial<PostContent>) => {
     const next = { ...saver.latest, ...change };
@@ -375,6 +406,9 @@ export function PostEditor({ postId, draft, revision, live, scheduledFor, art: i
           action="Add to post"
           items={art}
           refresh={refreshArt}
+          hasMore={moreArt.hasMore}
+          dateFilter="year"
+          onLoadMore={loadMoreArt}
           onClose={() => setPicking(false)}
           onPick={(picked) => {
             setPicking(false);
