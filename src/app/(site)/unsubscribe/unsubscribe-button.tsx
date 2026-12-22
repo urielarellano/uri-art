@@ -6,7 +6,7 @@ import { confirmUnsubscribe, type UnsubscribeState } from "./actions";
 export function UnsubscribeButton({ token }: { token: string }) {
   const [state, action, pending] = useActionState<UnsubscribeState>(() => confirmUnsubscribe(token), {});
   if (state.done) {
-    return <p role="status" className="text-lg">Done. You won&apos;t get any more emails. Sorry to see you go!</p>;
+    return <p role="status" className="text-lg">Done. You won&apos;t get any more emails.</p>;
   }
   return (
     <form action={action} className="flex flex-col items-start gap-3">

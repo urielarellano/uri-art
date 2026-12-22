@@ -8,13 +8,13 @@ import { NAME_TOKEN, piecePath, type EmailBlock } from "./blocks";
  * send, and in the admin editor's live preview (so no server-only code here).
  */
 
-const LINK_COLOR = "#b3261e";
+export const LINK_COLOR = "#b3261e";
 const TEXT_COLOR = "#111111";
 const MUTED_COLOR = "#666666";
 const COLUMN = 550;
 /** Pictures are never taller than this on screen (a phone shows them narrower, so rarely hits it). Outlook for Windows ignores it. */
 const IMAGE_MAX_HEIGHT = 510;
-const FONT = "Helvetica,Arial,sans-serif";
+export const FONT = "Helvetica,Arial,sans-serif";
 
 export type RenderInput = {
   subject: string;

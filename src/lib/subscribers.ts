@@ -1,5 +1,6 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
+import { FONT, LINK_COLOR } from "@/lib/email/render";
 import { escapeHtml, sendEmail } from "@/lib/email/send";
 import { siteUrl } from "@/lib/site-url";
 import { createPublicClient } from "@/lib/supabase/public";
@@ -108,15 +109,13 @@ function sendConfirmation(subscriber: Pick<Subscriber, "email" | "first_name" | 
     ].join("\n"),
     html: `<!DOCTYPE html>
 <html>
-<body style="margin:0;padding:32px 20px;background:#faf9f6;color:#171717;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6;">
-  <div style="max-width:480px;margin:0 auto;">
-    <p>Hi ${escapeHtml(name)},</p>
-    <p>Thanks for signing up for emails from ${escapeHtml(site)}. Please confirm your address:</p>
-    <p style="margin:28px 0;">
-      <a href="${link}" style="display:inline-block;background:#171717;color:#faf9f6;text-decoration:none;padding:10px 20px;border-radius:4px;">Confirm my email</a>
-    </p>
-    <p style="color:#737373;font-size:14px;">If you didn't sign up, you can ignore this email and you won't hear from me.</p>
-    <p>Uri</p>
+<body style="margin:0;padding:24px 16px;background:#ffffff;color:#111111;font-family:${FONT};font-size:16px;line-height:1.5;letter-spacing:0.025em;overflow-wrap:break-word;">
+  <div style="max-width:550px;margin:0;">
+    <p style="margin:0 0 1.5em;">Hi ${escapeHtml(name)},</p>
+    <p style="margin:0 0 1.5em;">Thanks for signing up for emails from ${escapeHtml(site)}. Please confirm your address:</p>
+    <p style="margin:0 0 1.5em;"><a href="${link}" style="color:${LINK_COLOR};">Confirm my email</a></p>
+    <p style="margin:0 0 1.5em;font-size:13px;line-height:1.5;color:#666666;">If you didn't sign up, you can ignore this email and you won't hear from me.</p>
+    <p style="margin:0;">Uri</p>
   </div>
 </body>
 </html>`,
