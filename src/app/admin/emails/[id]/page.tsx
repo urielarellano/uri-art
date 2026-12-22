@@ -6,6 +6,7 @@ import { EmailPreview } from "@/components/admin/email-preview";
 import { requireAdmin } from "@/lib/auth";
 import { cleanBlocks } from "@/lib/email/blocks";
 import { loadEmailSettings, DAILY_LIMIT } from "@/lib/email/queue";
+import { loadWeeklySettings, nextSlot } from "@/lib/email/weekly";
 import { siteUrl } from "@/lib/site-url";
 import { formatInZone } from "@/lib/timezone";
 import { deleteEmail, retryFailed } from "../email-actions";
@@ -22,7 +23,7 @@ export default function EmailPage({ params }: PageProps<"/admin/emails/[id]">) {
 async function Email({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { supabase } = await requireAdmin();
-  const { data: email } = await supabase.from("emails").select("id, subject, preheader, blocks, status, scheduled_at, sent_at").eq("id", id).maybeSingle();
+  const { data: email } = await supabase.from("emails").select("id, subject, preheader, blocks, status, kind, weekly_held, scheduled_at, sent_at").eq("id", id).maybeSingle();
   if (!email) notFound();
   const settings = await loadEmailSettings(supabase);
   const blocks = cleanBlocks(email.blocks);
@@ -54,18 +55,21 @@ async function Email({ params }: { params: Promise<{ id: string }> }) {
     );
   }
 
+  const isWeekly = email.kind === "weekly" && email.status === "draft";
+  const weekly = isWeekly ? await loadWeeklySettings(supabase) : null;
   const { count } = await supabase.from("subscribers").select("id", { count: "exact", head: true }).eq("status", "confirmed");
   return (
     // On wide screens, breaks out of the admin's narrow column (centered, up to 76rem) to fit the editor and preview side by side.
     <div className="flex flex-col gap-6 lg:relative lg:left-1/2 lg:w-[min(76rem,calc(100vw-3rem))] lg:-translate-x-1/2">
       {back}
-      <h1 className="text-xl">{email.status === "scheduled" ? "Scheduled email" : "New email"}</h1>
+      <h1 className="text-xl">{isWeekly ? "Weekly update" : email.status === "scheduled" ? "Scheduled email" : "New email"}</h1>
       <EmailEditor
         id={id}
         initialSubject={email.subject}
         initialPreheader={email.preheader}
         initialBlocks={blocks}
         status={email.status as "draft" | "scheduled"}
+        weekly={weekly ? { held: email.weekly_held, nextLabel: formatInZone(nextSlot(weekly).toISOString(), weekly.timezone) } : null}
         scheduledLabel={email.scheduled_at ? formatInZone(email.scheduled_at, settings.timezone) : ""}
         timezone={settings.timezone}
         subscriberCount={count ?? 0}

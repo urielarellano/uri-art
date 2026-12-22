@@ -274,6 +274,15 @@ create table if not exists public.site_settings (
   email_timezone text not null default 'America/Chicago',
   email_footer text not null default '' check (char_length(email_footer) <= 2000),
   email_name_fallback text not null default 'friend' check (char_length(email_name_fallback) between 1 and 40),
+  -- The weekly update email (admin Emails -> Email settings). Day: 0 = Sunday ... 6; hour in email_timezone.
+  weekly_on boolean not null default false,
+  weekly_day int not null default 2 check (weekly_day between 0 and 6),
+  weekly_hour int not null default 10 check (weekly_hour between 0 and 23),
+  weekly_subject text not null default 'New this week' check (char_length(weekly_subject) <= 300),
+  -- Everything published up to here has already been announced.
+  weekly_anchor timestamptz,
+  -- The latest send slot dealt with (sent, held or empty).
+  weekly_last_slot timestamptz,
   updated_at timestamptz not null default now()
 );
 insert into public.site_settings (id) values (1) on conflict do nothing;
@@ -491,6 +500,9 @@ create table if not exists public.emails (
   preheader text not null default '' check (char_length(preheader) <= 200),
   blocks jsonb not null default '[]'::jsonb,
   -- draft -> scheduled (also "send now": scheduled for right now) -> sending -> sent
+  -- 'weekly' for the weekly update; there's always one draft waiting for the next send slot.
+  kind text not null default 'manual' check (kind in ('manual', 'weekly')),
+  weekly_held boolean not null default false,
   status text not null default 'draft' check (status in ('draft', 'scheduled', 'sending', 'sent')),
   scheduled_at timestamptz,
   sent_at timestamptz,

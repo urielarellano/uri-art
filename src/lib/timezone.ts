@@ -64,3 +64,36 @@ export function formatInZone(iso: string, timeZone: string): string {
     minute: "2-digit",
   }).format(new Date(iso));
 }
+
+/** Weekday (0 = Sunday) and "YYYY-MM-DD" of a moment on the wall clock of `timeZone`. */
+function localDay(ms: number, timeZone: string): { weekday: number; date: string } {
+  const local = dateToZonedInput(new Date(ms), timeZone);
+  const [y, m, d] = local.slice(0, 10).split("-").map(Number);
+  return { weekday: new Date(Date.UTC(y, m - 1, d)).getUTCDay(), date: local.slice(0, 10) };
+}
+
+const addDays = (date: string, days: number) => {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+};
+
+/**
+ * The weekly send time (`weekday` 0-6, `hour` 0-23, on the wall clock of
+ * `timeZone`) nearest to `nowMs`: the latest one that has already come
+ * (`"before"`), or the earliest one still to come (`"after"`).
+ */
+export function weeklySlot(nowMs: number, timeZone: string, weekday: number, hour: number, direction: "before" | "after"): Date {
+  const hh = String(hour).padStart(2, "0");
+  const today = localDay(nowMs, timeZone).date;
+  const step = direction === "before" ? -1 : 1;
+  for (let k = 0; k <= 8; k++) {
+    const date = addDays(today, k * step);
+    const [y, m, d] = date.split("-").map(Number);
+    if (new Date(Date.UTC(y, m - 1, d)).getUTCDay() !== weekday) continue;
+    const slot = zonedTimeToDate(`${date}T${hh}:00`, timeZone);
+    if (slot && (direction === "before" ? slot.getTime() <= nowMs : slot.getTime() > nowMs)) return slot;
+  }
+  throw new Error("No weekly slot found."); // Can't happen: one in every 7 days matches.
+}
+
+export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

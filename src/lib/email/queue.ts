@@ -6,6 +6,7 @@ import { createSecretClient } from "@/lib/supabase/secret";
 import { DEFAULT_TIMEZONE } from "@/lib/timezone";
 import { cleanBlocks } from "./blocks";
 import { renderEmail } from "./render";
+import { runWeekly } from "./weekly";
 import { sendEmail, sendEmailBatch, type Email } from "./send";
 
 /**
@@ -67,6 +68,9 @@ export async function processEmailQueue(): Promise<{ sent: number; failed: numbe
   const supabase = createSecretClient();
   if (!supabase) return { error: "SUPABASE_SECRET_KEY isn't set." };
   const started = Date.now();
+
+  // The weekly update becomes a queued email when its time comes.
+  await runWeekly().catch(() => "idle");
 
   // Rows left half-done by an interrupted run go back in the queue.
   await supabase

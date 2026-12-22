@@ -4,6 +4,7 @@ import { Collapsible } from "@/components/admin/collapsible";
 import { ConfirmDelete } from "@/components/admin/confirm-delete";
 import { requireAdmin } from "@/lib/auth";
 import { loadEmailSettings } from "@/lib/email/queue";
+import { ensureUpcomingWeekly, loadWeeklySettings, nextSlot } from "@/lib/email/weekly";
 import { formatPostDate } from "@/lib/posts";
 import { formatInZone } from "@/lib/timezone";
 import { DEFAULT_SIGNUP } from "@/lib/subscribers";
@@ -173,7 +174,8 @@ async function EmailList() {
   const { supabase } = await requireAdmin();
   const { data, error } = await supabase
     .from("emails")
-    .select("id, subject, status, scheduled_at, sent_at, updated_at")
+    .select("id, subject, kind, status, scheduled_at, sent_at, updated_at")
+    .or("kind.eq.manual,status.neq.draft") // The weekly draft waiting for its time is shown separately, above.
     .order("updated_at", { ascending: false })
     .limit(50);
   if (error) {
@@ -185,8 +187,21 @@ async function EmailList() {
     );
   }
   const { timezone } = await loadEmailSettings(supabase);
+  const weekly = await loadWeeklySettings(supabase);
+  const upcoming = await ensureUpcomingWeekly(supabase, weekly);
   return (
     <div className="flex flex-col gap-4">
+      {upcoming && (
+        <Link href={`/admin/emails/${upcoming.id}`} className="block rounded border border-neutral-300 p-4 text-sm hover:border-neutral-500">
+          <span className="font-medium">Weekly update</span>
+          <span className="block text-neutral-500">
+            {upcoming.held ? "On hold: skips " : "Next goes out "}
+            {formatInZone(nextSlot(weekly).toISOString(), timezone)}
+            {upcoming.held && ", then carries on"}
+          </span>
+          <span className="block text-xs text-neutral-500">See what&apos;s in it, add your own writing, or hold this week →</span>
+        </Link>
+      )}
       <form action={createEmail}>
         <button type="submit" className="btn">
           New email
@@ -202,6 +217,7 @@ async function EmailList() {
                 <Link href={`/admin/emails/${e.id}`} className="underline-offset-4 hover:underline">
                   {e.subject || "(no subject)"}
                 </Link>
+                {e.kind === "weekly" && <span className="ml-2 text-xs text-neutral-500">weekly update</span>}
                 <p className={`text-xs ${status.className}`}>
                   {status.label}
                   {when && <span className="text-neutral-500"> · {formatInZone(when, timezone)}</span>}
@@ -219,5 +235,6 @@ async function EmailList() {
 
 async function EmailSettingsBox() {
   const { supabase } = await requireAdmin();
-  return <EmailSettingsForm settings={await loadEmailSettings(supabase)} />;
+  const [settings, weekly] = await Promise.all([loadEmailSettings(supabase), loadWeeklySettings(supabase)]);
+  return <EmailSettingsForm settings={settings} weekly={weekly} />;
 }

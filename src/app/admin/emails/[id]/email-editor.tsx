@@ -1,16 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { EmailPreview } from "@/components/admin/email-preview";
 import { LibraryPicker } from "@/components/admin/library-picker";
-import { ART_CAPTION, NAME_TOKEN, newBlockId, type EmailBlock } from "@/lib/email/blocks";
+import { ART_CAPTION, NAME_TOKEN, newBlockId, resolveWeeklyBlocks, type EmailBlock, type WeeklyItem } from "@/lib/email/blocks";
 import { IMAGE_ACCEPT, readableImage } from "@/lib/images/heic";
 import { uploadImageSet } from "@/lib/images/upload";
 import { mediaUrl } from "@/lib/supabase/env";
 import {
   deleteEmail,
   listEmailPieces,
+  listWeeklyItems,
+  setWeeklyHeld,
   saveEmail,
   scheduleEmail,
   sendNow,
@@ -25,6 +27,8 @@ type Props = {
   initialPreheader: string;
   initialBlocks: EmailBlock[];
   status: "draft" | "scheduled";
+  /** Set for the weekly update: whether it's on hold, and when it next goes out. */
+  weekly: { held: boolean; nextLabel: string } | null;
   /** When scheduled: "Thu, Dec 24, 2026, 9:30 AM" in the email time zone. */
   scheduledLabel: string;
   timezone: string;
@@ -43,10 +47,11 @@ const BLOCK_NAMES: Record<EmailBlock["type"], string> = {
   image: "Image",
   piece: "Piece card",
   divider: "Divider",
+  weekly: "This week's new art and writing",
 };
 
 export function EmailEditor(props: Props) {
-  const { id, status, scheduledLabel, timezone, footer, fallbackName, siteUrl, previewName, subscriberCount } = props;
+  const { id, status, weekly, scheduledLabel, timezone, footer, fallbackName, siteUrl, previewName, subscriberCount } = props;
   const router = useRouter();
   const [subject, setSubject] = useState(props.initialSubject);
   const [preheader, setPreheader] = useState(props.initialPreheader);
@@ -56,6 +61,14 @@ export function EmailEditor(props: Props) {
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const [busy, startBusy] = useTransition();
   const [scheduleAt, setScheduleAt] = useState("");
+
+  // The weekly update: what's new since the last one, shown in place of the weekly block.
+  const [weeklyItems, setWeeklyItems] = useState<WeeklyItem[] | null>(null);
+  const hasWeeklyBlock = blocks.some((b) => b.type === "weekly");
+  useEffect(() => {
+    if (weekly) void listWeeklyItems().then(setWeeklyItems);
+  }, [weekly]);
+  const previewBlocks = useMemo(() => resolveWeeklyBlocks(blocks, weeklyItems ?? []), [blocks, weeklyItems]);
 
   const [picker, setPicker] = useState<PickerMode>(null);
   const [pieces, setPieces] = useState<EmailPiece[] | null>(null);
@@ -219,7 +232,7 @@ export function EmailEditor(props: Props) {
                   </button>
                 </span>
               </div>
-              <BlockFields block={block} update={(patch) => update(block.id, patch)} />
+              <BlockFields block={block} update={(patch) => update(block.id, patch)} items={weeklyItems} />
             </li>
           ))}
         </ul>
@@ -245,6 +258,11 @@ export function EmailEditor(props: Props) {
           <button type="button" className="btn-secondary" onClick={() => add({ id: newBlockId(), type: "divider" })}>
             Divider
           </button>
+          {weekly && !hasWeeklyBlock && (
+            <button type="button" className="btn-secondary" onClick={() => add({ id: newBlockId(), type: "weekly", excluded: [] })}>
+              This week&apos;s new art and writing
+            </button>
+          )}
           <input ref={fileRef} type="file" accept={IMAGE_ACCEPT} className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
         </div>
 
@@ -269,7 +287,32 @@ export function EmailEditor(props: Props) {
             </button>
           </div>
 
-          {status === "scheduled" ? (
+          {weekly ? (
+            <div className="flex flex-col gap-2">
+              <p className={weekly.held ? "text-amber-700" : "text-green-700"}>
+                {weekly.held ? `On hold: the ${weekly.nextLabel} update is skipped, and what's new rolls into the next one.` : `Goes out ${weekly.nextLabel}, if there's anything to send.`}
+              </p>
+              <div>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      const result = await setWeeklyHeld(id, !weekly.held);
+                      if (result.error) return say(result.error, true);
+                      router.refresh();
+                    })
+                  }
+                >
+                  {weekly.held ? "Don't hold this week" : "Hold this week"}
+                </button>
+              </div>
+              <p className="text-neutral-500">
+                Changes save when you press Save. Whatever you write here goes out with this week&apos;s update, and a new empty one is made after.
+              </p>
+            </div>
+          ) : status === "scheduled" ? (
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-green-700">Scheduled for {scheduledLabel}</span>
               <button
@@ -323,6 +366,7 @@ export function EmailEditor(props: Props) {
               {notice.text}
             </p>
           )}
+          {!weekly && (
           <form
             action={deleteEmail.bind(null, id)}
             onSubmit={(e) => {
@@ -333,12 +377,13 @@ export function EmailEditor(props: Props) {
               Delete this email
             </button>
           </form>
+          )}
         </div>
       </div>
 
       <div className="min-w-0 lg:order-first lg:sticky lg:top-4 lg:self-start">
         <h2 className="mb-2 text-sm text-neutral-500">Preview</h2>
-        <EmailPreview subject={subject} preheader={preheader} blocks={blocks} footer={footer} fallbackName={fallbackName} siteUrl={siteUrl} previewName={previewName} />
+        <EmailPreview subject={subject} preheader={preheader} blocks={previewBlocks} footer={footer} fallbackName={fallbackName} siteUrl={siteUrl} previewName={previewName} />
       </div>
 
       {picker && (
@@ -377,8 +422,49 @@ export function EmailEditor(props: Props) {
   );
 }
 
-function BlockFields({ block, update }: { block: EmailBlock; update: (patch: Record<string, unknown>) => void }) {
+function BlockFields({
+  block,
+  update,
+  items,
+}: {
+  block: EmailBlock;
+  update: (patch: Record<string, unknown>) => void;
+  items: WeeklyItem[] | null;
+}) {
   switch (block.type) {
+    case "weekly":
+      return (
+        <div className="flex flex-col gap-2 text-sm">
+          <p className="text-neutral-500">
+            Everything published since the last update goes here when it&apos;s sent, as a &ldquo;New art&rdquo; and a &ldquo;New writing&rdquo;
+            section. Untick anything to leave it out this week.
+          </p>
+          {items === null ? (
+            <p className="text-neutral-500">Loading…</p>
+          ) : items.length ? (
+            <ul className="flex flex-col gap-1">
+              {items.map((item) => {
+                const left = block.excluded.includes(item.key);
+                return (
+                  <li key={item.key}>
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={!left}
+                        onChange={() => update({ excluded: left ? block.excluded.filter((k) => k !== item.key) : [...block.excluded, item.key] })}
+                      />
+                      <span className={left ? "text-neutral-500 line-through" : ""}>{item.title || "Untitled"}</span>
+                      <span className="text-xs text-neutral-500">{item.kind === "art" ? "art" : "writing"}</span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="text-neutral-500">Nothing new yet. Without this or anything you add by hand, the update isn&apos;t sent.</p>
+          )}
+        </div>
+      );
     case "text":
       return <TextFields text={block.text} onChange={(text) => update({ text })} />;
     case "heading":

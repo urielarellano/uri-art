@@ -31,6 +31,16 @@ export type EmailBlock = { id: string } & (
       thumbPath: string | null;
     }
   | { type: "divider" }
+  | {
+      /**
+       * Weekly update only: stands for everything published since the last update,
+       * as "New art" and "New writing" sections of cards. Replaced by the real
+       * cards when the update goes out (see lib/email/weekly.ts).
+       */
+      type: "weekly";
+      /** Items left out of this week's update: "art:<id>" or "post:<id>". */
+      excluded: string[];
+    }
 );
 
 export type BlockType = EmailBlock["type"];
@@ -87,12 +97,67 @@ export function cleanBlocks(input: unknown): EmailBlock[] {
       case "divider":
         blocks.push({ id, type: "divider" });
         break;
+      case "weekly": {
+        const excluded = Array.isArray(b.excluded) ? b.excluded.filter((k): k is string => typeof k === "string" && k.length < 80).slice(0, 500) : [];
+        blocks.push({ id, type: "weekly", excluded });
+        break;
+      }
     }
   }
   return blocks;
 }
 
-/** True if there's nothing to send: no blocks, or only blank text. */
+/** True if there's nothing to send: no blocks, or only blank text. A weekly block alone doesn't count: it only stands for items. */
 export function isEmptyEmail(blocks: EmailBlock[]): boolean {
-  return !blocks.some((b) => (b.type === "text" || b.type === "heading" ? b.text.trim() !== "" : true));
+  return !blocks.some((b) => (b.type === "text" || b.type === "heading" ? b.text.trim() !== "" : b.type !== "weekly"));
+}
+
+/** Something published since the last weekly update. */
+export type WeeklyItem = {
+  /** "art:<id>" or "post:<id>", what `excluded` lists. */
+  key: string;
+  kind: "art" | "post";
+  slug: string;
+  title: string;
+  /** Already shortened to a few sentences. */
+  summary: string;
+  thumbPath: string | null;
+  publishedAt: string;
+};
+
+/** Cuts text to about `max` characters at a word boundary, with "…" if it was cut. */
+export function shorten(text: string, max = 280): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max * 0.6)).replace(/[\s,.;:!?-]+$/, "")}…`;
+}
+
+/**
+ * Replaces each weekly block by the cards for `items` (minus the ones it
+ * leaves out): a "New art" section, then a "New writing" section, each only if
+ * it has something. Used when an update goes out, and for the editor's preview.
+ */
+export function resolveWeeklyBlocks(blocks: EmailBlock[], items: WeeklyItem[]): EmailBlock[] {
+  return blocks.flatMap<EmailBlock>((block) => {
+    if (block.type !== "weekly") return [block];
+    const kept = items.filter((item) => !block.excluded.includes(item.key));
+    const section = (kind: "art" | "post", heading: string): EmailBlock[] => {
+      const cards = kept.filter((item) => item.kind === kind);
+      if (!cards.length) return [];
+      return [
+        { id: `${block.id}-${kind}`, type: "heading", text: heading },
+        ...cards.map<EmailBlock>((item) => ({
+          id: `${block.id}-${item.key}`,
+          type: "piece",
+          kind: item.kind,
+          slug: item.slug,
+          title: item.title,
+          summary: item.summary,
+          thumbPath: item.thumbPath,
+        })),
+      ];
+    };
+    return [...section("art", "New art"), ...section("post", "New writing")];
+  });
 }

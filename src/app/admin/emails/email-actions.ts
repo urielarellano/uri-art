@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { requireAdmin } from "@/lib/auth";
-import { cleanBlocks, isEmptyEmail, type EmailBlock } from "@/lib/email/blocks";
+import { cleanBlocks, isEmptyEmail, resolveWeeklyBlocks, type EmailBlock, type WeeklyItem } from "@/lib/email/blocks";
 import { processEmailQueue, loadEmailSettings } from "@/lib/email/queue";
+import { latestSlot, loadWeeklySettings, weeklyItems, type WeeklySettings } from "@/lib/email/weekly";
 import { renderEmail } from "@/lib/email/render";
 import { sendEmail } from "@/lib/email/send";
 import { LIBRARY_SERIES, toLibraryItem, type LibraryItem } from "@/lib/library";
@@ -88,7 +89,7 @@ export async function sendTestEmail(subject: string, preheader: string, blocks: 
   const rendered = renderEmail({
     subject: `[Test] ${subject}`,
     preheader,
-    blocks: cleanBlocks(blocks),
+    blocks: resolveWeeklyBlocks(cleanBlocks(blocks), await currentWeeklyItems(supabase)),
     footer: settings.footer,
     fallbackName: settings.fallbackName,
     siteUrl: siteUrl(),
@@ -96,6 +97,27 @@ export async function sendTestEmail(subject: string, preheader: string, blocks: 
   });
   const result = await sendEmail({ to, subject: rendered.subject, html: rendered.html, text: rendered.text });
   return result.error ? { error: result.error } : { message: `Test sent to ${to}.` };
+}
+
+/** What the weekly update would include if it went out right now: published since the last update. */
+async function currentWeeklyItems(supabase: Awaited<ReturnType<typeof requireAdmin>>["supabase"]): Promise<WeeklyItem[]> {
+  const weekly = await loadWeeklySettings(supabase);
+  return weeklyItems(supabase, weekly.anchor, new Date().toISOString());
+}
+
+/** For the weekly update's editor: what's new since the last update. */
+export async function listWeeklyItems(): Promise<WeeklyItem[]> {
+  const { supabase } = await requireAdmin();
+  return currentWeeklyItems(supabase);
+}
+
+/** "Hold this week": the next send time passes without an email; what's new rolls into the one after. */
+export async function setWeeklyHeld(id: string, held: boolean): Promise<ActionState> {
+  const { supabase } = await requireAdmin();
+  const { error } = await supabase.from("emails").update({ weekly_held: held }).eq("id", id).eq("kind", "weekly").eq("status", "draft");
+  if (error) return { error: error.message };
+  revalidatePath("/admin/emails");
+  return {};
 }
 
 async function sendable(id: string) {
@@ -193,9 +215,37 @@ export async function saveEmailSettings(_prev: ActionState, formData: FormData):
   if (!isTimeZone(timezone)) return { error: "Pick a time zone from the list." };
   if (!fallback || fallback.length > 40) return { error: "The fallback word needs 1 to 40 characters." };
   if (footer.length > 2000) return { error: "The end-of-email note is too long (2,000 characters max)." };
+
+  const weeklyOn = formData.get("weekly_on") === "on";
+  const weeklyDay = Number(formData.get("weekly_day"));
+  const weeklyHour = Number(formData.get("weekly_hour"));
+  const weeklySubject = String(formData.get("weekly_subject") ?? "").trim();
+  if (!Number.isInteger(weeklyDay) || weeklyDay < 0 || weeklyDay > 6) return { error: "Pick a day for the weekly update." };
+  if (!Number.isInteger(weeklyHour) || weeklyHour < 0 || weeklyHour > 23) return { error: "Pick an hour for the weekly update." };
+  if (!weeklySubject || weeklySubject.length > 300) return { error: "The weekly update's subject needs 1 to 300 characters." };
+
+  // Turning the weekly update on, or moving its time: the send time that has just passed isn't sent
+  // late, and (when turning on) only what's published from now on is announced.
+  const before = await loadWeeklySettings(supabase);
+  const next: WeeklySettings = { ...before, on: weeklyOn, day: weeklyDay, hour: weeklyHour, timezone };
+  const scheduleChanged = before.day !== weeklyDay || before.hour !== weeklyHour || before.timezone !== timezone;
+  const weeklyState: Record<string, unknown> = {};
+  if (weeklyOn && (!before.on || scheduleChanged)) weeklyState.weekly_last_slot = latestSlot(next).toISOString();
+  if (weeklyOn && !before.on) weeklyState.weekly_anchor = new Date().toISOString();
+
   const { error } = await supabase
     .from("site_settings")
-    .update({ email_timezone: timezone, email_name_fallback: fallback, email_footer: footer, updated_at: new Date().toISOString() })
+    .update({
+      email_timezone: timezone,
+      email_name_fallback: fallback,
+      email_footer: footer,
+      weekly_on: weeklyOn,
+      weekly_day: weeklyDay,
+      weekly_hour: weeklyHour,
+      weekly_subject: weeklySubject,
+      ...weeklyState,
+      updated_at: new Date().toISOString(),
+    })
     .eq("id", 1);
   if (error) return { error: isMissingTable(error.code) ? NOT_SET_UP : error.message };
   revalidatePath("/admin/emails");
