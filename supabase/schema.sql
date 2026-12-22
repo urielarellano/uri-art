@@ -74,6 +74,8 @@ create table if not exists public.artworks (
   image_height int,
   made_on date,
   published boolean not null default false,
+  -- When it was first published (set by a trigger, kept if unpublished later); the weekly email uses it.
+  published_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -593,6 +595,25 @@ as $$
 $$;
 revoke all on function public.next_scheduled_post() from public;
 grant execute on function public.next_scheduled_post() to anon, authenticated;
+
+-- Sets artworks.published_at the first time a piece is published (any route).
+create or replace function public.set_artwork_published_at()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.published and new.published_at is null then
+    new.published_at := now();
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists set_artwork_published_at on public.artworks;
+create trigger set_artwork_published_at
+  before insert or update on public.artworks
+  for each row execute function public.set_artwork_published_at();
 
 -- ===================================================================
 -- 10. Make you the admin

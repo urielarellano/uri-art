@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { seriesOf, toViewerItems } from "@/lib/art";
 import { ITEM_SERIES, seriesOfAdmin } from "@/lib/series-admin";
+import { LocalTime } from "@/components/admin/local-time";
 import { SeriesMembership } from "@/components/admin/series-membership";
 import { mediaUrl } from "@/lib/supabase/env";
 import { ArtViewer, ViewerLink } from "@/components/art/art-viewer";
@@ -25,7 +26,7 @@ async function ArtEditor({ params }: { params: Promise<{ id: string }> }) {
   const [{ data: art }, { data: series }] = await Promise.all([
     supabase
       .from("artworks")
-      .select(`id, title, slug, description, category, made_on, published, image_path, image_width, image_height, ${ITEM_SERIES}, posts(title, slug, published)`)
+      .select(`id, title, slug, description, category, made_on, published, published_at, image_path, image_width, image_height, ${ITEM_SERIES}, posts(title, slug, published)`)
       .eq("id", id)
       .maybeSingle(),
     supabase.from("series").select("id, title").order("title"),
@@ -46,7 +47,14 @@ async function ArtEditor({ params }: { params: Promise<{ id: string }> }) {
         <Link href="/admin/art" className="text-neutral-500 hover:text-neutral-900">← All art</Link>
         <div className="flex items-center gap-5">
           {art.published ? (
-            <Link href={`/art/${art.slug}`} className="underline">View on site</Link>
+            <>
+              {art.published_at && (
+                <span className="text-neutral-500">
+                  Published <LocalTime iso={art.published_at} />
+                </span>
+              )}
+              <Link href={`/art/${art.slug}`} className="underline">View on site</Link>
+            </>
           ) : (
             <span className="text-neutral-500">Draft</span>
           )}

@@ -52,7 +52,7 @@ Home
 
 ## Content model (see supabase/schema.sql for the real thing)
 `supabase/schema.sql` is the whole database as it is now, with comments. For a change to an existing table, write a one-off script, run it in the Supabase SQL editor, and update schema.sql to match.
-- **Artwork:** title, image(s), date, description, category (sketch | finished), published flag
+- **Artwork:** title, image(s), date, description, category (sketch | finished), published flag, `published_at` (first time it was published; a database trigger sets it, `supabase/2026-12-art-published-at.sql`; the weekly update email uses it)
 - **Post:** title, slug, date (in the future = scheduled), content (admin-written document, or sanitized HTML from a Google Doc), thumbnail, published flag; drafts and history kept apart
 - **Series:** title, description, collection or story, cover; holds artworks and posts through `series_items` (a piece can be in several, each with its own place and pin)
 - **Current thing** (one row) and the **Now log** (one entry per day it was saved): text, image, optional link to a post, artwork or series
