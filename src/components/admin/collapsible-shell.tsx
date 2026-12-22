@@ -1,21 +1,17 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
 
 const COOKIE = "admin-open"; // Keep in step with collapsible.tsx.
 
-/** The title bar and body of a Collapsible. `children` is empty while the server saw the section closed. */
+/** The title bar and body of a Collapsible. Opening and closing happens here, in the browser, with no trip to the server. */
 export function CollapsibleShell({ id, title, open: serverOpen, children }: { id: string; title: string; open: boolean; children?: ReactNode }) {
-  const router = useRouter();
   const [open, setOpen] = useState(serverOpen);
 
   const toggle = () => {
     const next = !open;
     setOpen(next);
     remember(id, next);
-    // The server left this section out while it was closed: ask it for the page again, now with it.
-    if (next && !children) router.refresh();
   };
 
   return (

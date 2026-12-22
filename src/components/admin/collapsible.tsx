@@ -6,9 +6,9 @@ import { CollapsibleShell } from "./collapsible-shell";
  * An admin section that opens and closes by clicking its title, and stays as it
  * was left (kept in a cookie under `id`, see collapsible-shell.tsx).
  *
- * The server reads that cookie, so a section that's closed is never even
- * fetched or rendered: the page doesn't wait for data nobody is looking at.
- * Opening one loads it then.
+ * The server reads that cookie, so the page already comes out open or closed
+ * as it was left (no flash of the wrong state). Closed sections are still
+ * loaded, in parallel with the rest, so opening one is instant.
  */
 export function Collapsible(props: { id: string; title: string; defaultOpen?: boolean; children: ReactNode }) {
   return (
@@ -24,7 +24,7 @@ async function Section({ id, title, defaultOpen = false, children }: { id: strin
   const open = mine ? mine.endsWith(":1") : defaultOpen;
   return (
     <CollapsibleShell id={id} title={title} open={open}>
-      {open ? children : null}
+      {children}
     </CollapsibleShell>
   );
 }
