@@ -13,7 +13,7 @@ const TEXT_COLOR = "#111111";
 const MUTED_COLOR = "#666666";
 const COLUMN = 550;
 /** Pictures are never taller than this on screen (a phone shows them narrower, so rarely hits it). Outlook for Windows ignores it. */
-const IMAGE_MAX_HEIGHT = 440;
+const IMAGE_MAX_HEIGHT = 510;
 const FONT = "Helvetica,Arial,sans-serif";
 
 export type RenderInput = {
