@@ -3,14 +3,18 @@ import Link from "next/link";
 import { Collapsible } from "@/components/admin/collapsible";
 import { ConfirmDelete } from "@/components/admin/confirm-delete";
 import { requireAdmin } from "@/lib/auth";
+import { loadEmailSettings } from "@/lib/email/queue";
 import { formatPostDate } from "@/lib/posts";
+import { formatInZone } from "@/lib/timezone";
 import { DEFAULT_SIGNUP } from "@/lib/subscribers";
 import { deleteSubscriber } from "./actions";
+import { createEmail } from "./email-actions";
+import { EmailSettingsForm } from "./email-settings-form";
 import { SignupTextForm } from "./signup-text-form";
 
 const loading = <p className="text-sm text-neutral-500">Loading…</p>;
 
-/** The email list: who's subscribed, and the home page signup box. Writing emails comes later. */
+/** The email list: your emails (write, schedule, history), who's subscribed, and the home page signup box. */
 export default function EmailsPage() {
   return (
     <div className="flex flex-col">
@@ -18,7 +22,17 @@ export default function EmailsPage() {
       <Suspense fallback={null}>
         <SetupCheck />
       </Suspense>
-      <Collapsible id="subscribers" title="Subscribers" defaultOpen>
+      <Collapsible id="emails" title="Emails" defaultOpen>
+        <Suspense fallback={loading}>
+          <EmailList />
+        </Suspense>
+      </Collapsible>
+      <Collapsible id="email-settings" title="Email settings">
+        <Suspense fallback={loading}>
+          <EmailSettingsBox />
+        </Suspense>
+      </Collapsible>
+      <Collapsible id="subscribers" title="Subscribers">
         <Suspense fallback={loading}>
           <SubscriberList />
         </Suspense>
@@ -37,7 +51,8 @@ async function SetupCheck() {
   await requireAdmin();
   const missing = [
     ["RESEND_API_KEY", "sends the emails"],
-    ["SUPABASE_SECRET_KEY", "saves signups"],
+    ["SUPABASE_SECRET_KEY", "saves signups and sends emails"],
+    ["CRON_SECRET", "lets Supabase's 5-minute timer send scheduled emails"],
     ["NEXT_PUBLIC_TURNSTILE_SITE_KEY", "spam check, shown in the form"],
     ["TURNSTILE_SECRET_KEY", "spam check, on the server"],
   ].filter(([name]) => !process.env[name]);
@@ -145,4 +160,64 @@ async function SignupBox() {
       <SignupTextForm settings={settings} />
     </div>
   );
+}
+
+const EMAIL_STATUS = {
+  draft: { label: "Draft", className: "text-neutral-500" },
+  scheduled: { label: "Scheduled", className: "text-green-700" },
+  sending: { label: "Sending", className: "text-amber-700" },
+  sent: { label: "Sent", className: "text-neutral-500" },
+} as const;
+
+async function EmailList() {
+  const { supabase } = await requireAdmin();
+  const { data, error } = await supabase
+    .from("emails")
+    .select("id, subject, status, scheduled_at, sent_at, updated_at")
+    .order("updated_at", { ascending: false })
+    .limit(50);
+  if (error) {
+    const missing = error.code === "42P01" || error.code === "PGRST205";
+    return (
+      <p className="text-sm text-red-700">
+        {missing ? "Not set up yet: run supabase/2026-12-email-compose.sql in the Supabase SQL editor." : `Couldn't load emails: ${error.message}`}
+      </p>
+    );
+  }
+  const { timezone } = await loadEmailSettings(supabase);
+  return (
+    <div className="flex flex-col gap-4">
+      <form action={createEmail}>
+        <button type="submit" className="btn">
+          New email
+        </button>
+      </form>
+      {data.length ? (
+        <ul className="flex flex-col divide-y divide-neutral-200 border-y border-neutral-200">
+          {data.map((e) => {
+            const status = EMAIL_STATUS[e.status as keyof typeof EMAIL_STATUS];
+            const when = e.status === "sent" ? e.sent_at : e.status === "draft" ? e.updated_at : e.scheduled_at;
+            return (
+              <li key={e.id} className="py-3 text-sm">
+                <Link href={`/admin/emails/${e.id}`} className="underline-offset-4 hover:underline">
+                  {e.subject || "(no subject)"}
+                </Link>
+                <p className={`text-xs ${status.className}`}>
+                  {status.label}
+                  {when && <span className="text-neutral-500"> · {formatInZone(when, timezone)}</span>}
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="text-sm text-neutral-500">No emails yet.</p>
+      )}
+    </div>
+  );
+}
+
+async function EmailSettingsBox() {
+  const { supabase } = await requireAdmin();
+  return <EmailSettingsForm settings={await loadEmailSettings(supabase)} />;
 }

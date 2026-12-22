@@ -38,8 +38,16 @@ A "View timelapse" button on an artwork's page that opens the video in a pop-up 
 - **Site:** on the artwork's page (and maybe in the viewer's details), a "View timelapse" button that opens a modal with the video embedded from `youtube-nocookie.com` (no tracking cookies until it plays). Vertical videos (Shorts, phone recordings) get a tall frame, wide ones a wide frame; close with ×, Esc or a click outside.
 - Roughly half a day of work.
 
-## Email when a contact message arrives
-When someone sends a message from the About page, also send me an email (to uri@urielarellano.com) with their name, email and message, and Reply-To set to their address so replying goes straight to them.
+## Move images to Cloudflare R2 (when Supabase storage gets close to the 1 GB limit)
+Not needed yet. Revisit when the Supabase dashboard (Storage) shows about **700–800 MB** used, roughly 700–1,000 pieces. Check supabase.com/pricing and developers.cloudflare.com/r2/pricing first, since numbers change.
 
-- Uses Resend, which the email list sets up anyway: once that exists, this is a few lines in `src/app/(site)/about/actions.ts` after the message is saved.
-- If the email fails to send, the message is still saved in the admin inbox.
+- **Why R2:** 10 GB free, no fees for downloads (egress), and the price after that is a few cents per GB a month. The other way out is Supabase Pro (about $25 a month, 100 GB), which also bundles other things, so it's a fine fallback if moving feels like too much.
+- **What stays:** the database (Supabase) and the site (Vercel). Only the image files move. The database stores just paths like `art/<id>/large.webp`, so the rows don't change.
+- **Steps**
+  1. Make an R2 bucket and give it a public address (a custom domain like `media.urielarellano.com` through Cloudflare, since the domain is already there).
+  2. Copy every file from the Supabase `media` bucket to R2 with the same paths (a one-off script that lists the bucket, downloads and uploads each file; leave the Supabase copies until everything is checked).
+  3. Change `mediaUrl()` in `src/lib/supabase/env.ts` to point at the R2 address. Almost every page reads images through it, and so does `app/email-image/[...path]/route.ts`.
+  4. Change uploads and deletes, the only code that talks to Supabase Storage directly (about 15 places; search for `.storage`: `lib/images/upload.ts` for uploads straight from the browser, `app/admin/media-actions.ts`, `lib/thumbnails.ts`, the art/post/home admin actions, `lib/draft-saver.ts`). R2 speaks the S3 protocol, so the plan is: the browser asks a server action for a short-lived signed upload link (only if logged in as admin, and only for paths that pass `isUploadedImagePath`), then uploads to it. Deletes go through a server action using the R2 keys.
+  5. Add the new keys to `.env.local` and Vercel (R2 account id, access key, secret, bucket, public address); update `README`/PLAN.md.
+  6. Test uploading, replacing and deleting art, a post thumbnail, a home image and an email image. Then delete the old files from Supabase Storage.
+- **Roughly:** one to two evenings. The risky part is uploads and deletes (step 4); the file copy itself is mechanical.

@@ -1,5 +1,7 @@
 "use server";
 
+import { after } from "next/server";
+import { escapeHtml, sendEmail } from "@/lib/email/send";
 import { overHourlyLimit, passedTurnstile, visitorIp } from "@/lib/spam";
 import { createPublicClient } from "@/lib/supabase/public";
 
@@ -45,5 +47,21 @@ async function check(formData: FormData): Promise<ContactState> {
 
   const { error } = await createPublicClient().from("messages").insert({ name, email, body });
   if (error) return { error: "Something went wrong sending that. Please try again later." };
+  // Also email it to me. If this fails the message is still in the admin inbox.
+  after(() => notifyOwner({ name, email, body }));
   return { ok: true };
+}
+
+/** Where new contact messages are emailed (replying goes straight to the sender). */
+const NOTIFY_TO = process.env.CONTACT_NOTIFY_TO || "uri@urielarellano.com";
+
+async function notifyOwner({ name, email, body }: { name: string; email: string; body: string }) {
+  const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+  await sendEmail({
+    to: NOTIFY_TO,
+    replyTo: email,
+    subject: `Message from ${oneLine(name)}`,
+    text: `${name} (${email}) wrote:\n\n${body}`,
+    html: `<p><strong>${escapeHtml(name)}</strong> (${escapeHtml(email)}) wrote:</p><p style="white-space:pre-wrap">${escapeHtml(body)}</p>`,
+  });
 }

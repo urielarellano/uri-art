@@ -17,7 +17,7 @@
 --   4. Home page: current_note, now_entries, site_settings
 --   5. Contact messages
 --   6. Emoji reactions
---   7. Email list: subscribers, form_events
+--   7. Email list: subscribers, emails, email_recipients, form_events
 --   8. Image storage
 --   9. Functions used by the site
 --  10. Make you the admin
@@ -268,6 +268,10 @@ create table if not exists public.site_settings (
   -- The link preview image (Open Graph) for pages without their own picture:
   -- a 1200x630 JPEG in the media bucket, "site/<id>/preview.jpg".
   og_image_path text,
+  -- Email settings (admin Emails -> Email settings).
+  email_timezone text not null default 'America/Chicago',
+  email_footer text not null default '' check (char_length(email_footer) <= 2000),
+  email_name_fallback text not null default 'friend' check (char_length(email_name_fallback) between 1 and 40),
   updated_at timestamptz not null default now()
 );
 insert into public.site_settings (id) values (1) on conflict do nothing;
@@ -474,6 +478,55 @@ drop policy if exists "admin read" on public.subscribers;
 create policy "admin read" on public.subscribers for select to authenticated using (public.is_admin());
 drop policy if exists "admin delete" on public.subscribers;
 create policy "admin delete" on public.subscribers for delete to authenticated using (public.is_admin());
+
+-- Emails written in admin Emails, and who each went to (the sending queue and history).
+-- Scheduled sends are triggered every 5 minutes by Supabase pg_cron: see supabase/2026-12-email-cron.sql.
+-- An email you wrote. `blocks` is the content (see src/lib/email/blocks.ts).
+create table if not exists public.emails (
+  id uuid primary key default gen_random_uuid(),
+  subject text not null default '' check (char_length(subject) <= 300),
+  -- Preview text: shown after the subject in the inbox list, hidden in the opened email.
+  preheader text not null default '' check (char_length(preheader) <= 200),
+  blocks jsonb not null default '[]'::jsonb,
+  -- draft -> scheduled (also "send now": scheduled for right now) -> sending -> sent
+  status text not null default 'draft' check (status in ('draft', 'scheduled', 'sending', 'sent')),
+  scheduled_at timestamptz,
+  sent_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists emails_status on public.emails (status, scheduled_at);
+
+-- One row per person an email goes to: the sending queue and the history.
+create table if not exists public.email_recipients (
+  id uuid primary key default gen_random_uuid(),
+  email_id uuid not null references public.emails on delete cascade,
+  -- Kept even if the subscriber is removed later; the link token stays valid for the unsubscribe link.
+  subscriber_id uuid references public.subscribers on delete set null,
+  to_email text not null,
+  first_name text not null default '',
+  -- pending: waiting; sending: being sent right now; sent; failed (can be retried); skipped (unsubscribed before it went out)
+  status text not null default 'pending' check (status in ('pending', 'sending', 'sent', 'failed', 'skipped')),
+  error text,
+  attempts int not null default 0,
+  claimed_at timestamptz,
+  sent_at timestamptz,
+  unique (email_id, to_email)
+);
+create index if not exists email_recipients_queue on public.email_recipients (email_id, status);
+create index if not exists email_recipients_sent on public.email_recipients (sent_at) where status = 'sent';
+
+alter table public.emails enable row level security;
+alter table public.email_recipients enable row level security;
+revoke all on public.emails, public.email_recipients from anon;
+grant select, insert, update, delete on public.emails to authenticated;
+grant select on public.email_recipients to authenticated;
+
+drop policy if exists "admin all" on public.emails;
+create policy "admin all" on public.emails for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "admin read" on public.email_recipients;
+create policy "admin read" on public.email_recipients for select to authenticated using (public.is_admin());
+-- (The server writes email_recipients with the secret key, which skips these rules.)
 
 -- Recent sends from the signup and contact forms, only for spam limits (a few
 -- an hour per network address). Holds a one-way hash of the address, never
