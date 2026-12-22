@@ -119,6 +119,8 @@ function ViewerDialog({ items, start, onClose }: { items: ViewerItem[]; start: n
   const [index, setIndex] = useState(start);
   const [showInfo, setShowInfo] = useState(true);
   const [showDetails, setShowDetails] = useState(false);
+  /** The visitor has pinch-zoomed in. Then dragging and scrolling pan around the picture instead of changing piece. */
+  const [zoomed, setZoomed] = useState(false);
 
   /** True while a Prev/Next animation runs, so onScroll doesn't fight it. */
   const animating = useRef(false);
@@ -136,6 +138,15 @@ function ViewerDialog({ items, start, onClose }: { items: ViewerItem[]; start: n
       dialog.close();
     };
   }, [start]);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const sync = () => setZoomed(viewport.scale > 1.02);
+    sync();
+    viewport.addEventListener("resize", sync); // Fires when the zoom level changes.
+    return () => viewport.removeEventListener("resize", sync);
+  }, []);
 
   function go(step: 1 | -1) {
     const target = index + step;
@@ -174,7 +185,7 @@ function ViewerDialog({ items, start, onClose }: { items: ViewerItem[]; start: n
 
   /** A normal mouse wheel also moves sideways, one piece per flick. */
   function onWheel(e: React.WheelEvent) {
-    if (e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    if (zoomed || e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
     const newFlick = e.timeStamp - lastWheel.current > 100;
     lastWheel.current = e.timeStamp;
     if (newFlick && !animating.current) go(e.deltaY > 0 ? 1 : -1);
@@ -213,7 +224,8 @@ function ViewerDialog({ items, start, onClose }: { items: ViewerItem[]; start: n
         ref={stripRef}
         onScroll={onScroll}
         onWheel={onWheel}
-        className="flex h-full snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-contain [scrollbar-width:none]"
+        // While zoomed in, the strip stops scrolling by hand and lets scrolls and drags through to the browser, which pans around the zoomed picture; Prev/Next and the arrow keys still work.
+        className={`flex h-full overflow-y-hidden [scrollbar-width:none] ${zoomed ? "overflow-x-hidden overscroll-auto" : "snap-x snap-mandatory overflow-x-auto overscroll-contain"}`}
       >
         {items.map((it, i) => (
           <div

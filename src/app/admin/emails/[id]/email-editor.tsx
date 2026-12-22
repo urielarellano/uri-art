@@ -67,6 +67,27 @@ export function EmailEditor(props: Props) {
   const [handleId, setHandleId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
 
+  // Browsers don't scroll the page by themselves while a block is being dragged, so do it when the pointer nears the top or bottom edge.
+  useEffect(() => {
+    if (!dragId) return;
+    const EDGE = 100; // px from the edge of the window where scrolling starts
+    const MAX_SPEED = 22; // px per tick, at the very edge
+    let y: number | null = null;
+    const track = (e: DragEvent) => {
+      y = e.clientY;
+    };
+    const timer = window.setInterval(() => {
+      if (y === null) return;
+      if (y < EDGE) window.scrollBy(0, -Math.ceil((MAX_SPEED * (EDGE - Math.max(y, 0))) / EDGE));
+      else if (y > window.innerHeight - EDGE) window.scrollBy(0, Math.ceil((MAX_SPEED * (y - (window.innerHeight - EDGE))) / EDGE));
+    }, 16);
+    window.addEventListener("dragover", track);
+    return () => {
+      window.removeEventListener("dragover", track);
+      window.clearInterval(timer);
+    };
+  }, [dragId]);
+
   useEffect(() => setSaved(JSON.stringify([subject, preheader, blocks]) === savedRef.current), [subject, preheader, blocks]);
   useEffect(() => {
     if (saved) return;
